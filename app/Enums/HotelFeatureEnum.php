@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Enums;
+
+enum HotelFeatureEnum: string
+{
+    case Paystack = 'paystack';
+    case Flutterwave = 'flutterwave';
+    case PdfExcelExports = 'pdf_excel_exports';
+    case PosSplitBill = 'pos_split_bill';
+    case StayModifications = 'stay_modifications';
+    case NightlyAutoPosting = 'nightly_auto_posting';
+    case RefundsDiscounts = 'refunds_discounts';
+    case CashierReconciliation = 'cashier_reconciliation';
+    case SmsNotifications = 'sms_notifications';
+    case HrDocuments = 'hr_documents';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Paystack => 'Paystack Online Payments',
+            self::Flutterwave => 'Flutterwave Online Payments',
+            self::PdfExcelExports => 'PDF & Excel Report Exports',
+            self::PosSplitBill => 'POS Split Billing & Modifiers',
+            self::StayModifications => 'Stay Modifications & Reg. Cards',
+            self::NightlyAutoPosting => 'Nightly Auto Room Posting',
+            self::RefundsDiscounts => 'Folio Refunds & Discounts',
+            self::CashierReconciliation => 'Cashier Shift Reconciliation',
+            self::SmsNotifications => 'SMS Notifications (Termii / AT)',
+            self::HrDocuments => 'HR Employee Document Uploads',
+        };
+    }
+
+    public function description(): string
+    {
+        return match ($this) {
+            self::Paystack => 'Accept online card, bank transfer, and USSD payments via Paystack with webhook settlement.',
+            self::Flutterwave => 'Accept online payments via Flutterwave checkout with automated webhook settlement.',
+            self::PdfExcelExports => 'Generate downloadable PDF invoices, payslips, registration cards, and Excel/PDF reports.',
+            self::PosSplitBill => 'Split restaurant/bar orders by item or guest count and add kitchen prep modifiers.',
+            self::StayModifications => 'Extend guest stays, process early checkouts with folio adjustments, and print registration cards.',
+            self::NightlyAutoPosting => 'Automatically post nightly room charges for checked-in guests via scheduled midnight audit.',
+            self::RefundsDiscounts => 'Allow managers/accountants to post audited folio refunds and manual discounts.',
+            self::CashierReconciliation => 'End-of-shift cashier reconciliation comparing expected vs. actual cash, POS, and transfers.',
+            self::SmsNotifications => 'Send booking confirmation SMS and leave/shift alerts via Termii or Africa\'s Talking.',
+            self::HrDocuments => 'Upload and store employee contracts, ID copies, and compliance documents.',
+        };
+    }
+
+    public function category(): string
+    {
+        return match ($this) {
+            self::Paystack, self::Flutterwave, self::RefundsDiscounts, self::CashierReconciliation => 'Billing & Payments',
+            self::PosSplitBill => 'POS & F&B',
+            self::StayModifications, self::NightlyAutoPosting => 'Front Desk / PMS',
+            self::PdfExcelExports => 'Reporting & Documents',
+            self::SmsNotifications => 'Communications',
+            self::HrDocuments => 'Human Resources',
+        };
+    }
+
+    public static function defaults(): array
+    {
+        $defaults = [];
+        foreach (self::cases() as $case) {
+            $defaults[$case->value] = true;
+        }
+        return $defaults;
+    }
+
+    public static function catalog(): array
+    {
+        return array_map(fn (self $case) => [
+            'key' => $case->value,
+            'label' => $case->label(),
+            'description' => $case->description(),
+            'category' => $case->category(),
+        ], self::cases());
+    }
+}
+
