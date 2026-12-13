@@ -40,8 +40,9 @@ class AuthController extends Controller
             ]);
         }
 
-        // Try to authenticate using email
-        $credentials = ['email' => $login, 'password' => $attributes['password']];
+        // Try to authenticate using email or phone number
+        $field = filter_var($login, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
+        $credentials = [$field => $login, 'password' => $attributes['password']];
 
         if (Auth::guard('web')->attempt($credentials, $request->remember ?? false)) {
             $user = Auth::guard('web')->user();

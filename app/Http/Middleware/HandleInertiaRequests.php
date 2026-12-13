@@ -81,6 +81,14 @@ class HandleInertiaRequests extends Middleware
             ],
             'csrf_token' => csrf_token(),
             'turnstileSiteKey' => config('services.turnstile.site_key'),
+            'brand' => function () {
+                $hotel = \App\Models\Hotel::where('is_active', true)->orderBy('id')->first(['name', 'logo_path']);
+
+                return [
+                    'name' => $hotel?->name ?: config('app.name', 'Hotel Management'),
+                    'logo_path' => $hotel?->logo_path,
+                ];
+            },
         ];
     }
 
