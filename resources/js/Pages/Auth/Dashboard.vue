@@ -1,10 +1,13 @@
 <script setup>
-import { computed } from 'vue';
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { ref, computed } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { formatNaira } from '@/Utils/naira';
+import { usePermissions } from '@/Composables/usePermissions';
 
 defineOptions({ layout: AdminLayout });
+
+const { can, canAny } = usePermissions();
 
 const props = defineProps({
     metrics: {
@@ -12,6 +15,18 @@ const props = defineProps({
         required: true,
     },
     lowStockItems: {
+        type: Array,
+        default: () => [],
+    },
+    overdueCheckouts: {
+        type: Array,
+        default: () => [],
+    },
+    todayArrivalsList: {
+        type: Array,
+        default: () => [],
+    },
+    dueOutList: {
         type: Array,
         default: () => [],
     },
@@ -28,6 +43,24 @@ const props = defineProps({
 const page = usePage();
 const user = computed(() => page.props.auth?.user || {});
 const activeHotel = computed(() => page.props.activeHotel || { name: 'Eko Grand Hotel & Suites' });
+
+const arrivalLookup = ref('');
+const filteredArrivals = computed(() => {
+    const q = arrivalLookup.value.trim().toLowerCase();
+    if (!q) return props.todayArrivalsList;
+    return props.todayArrivalsList.filter((a) =>
+        (a.reservation_number || '').toLowerCase().includes(q)
+        || (a.guest_name || '').toLowerCase().includes(q)
+        || (a.guest_phone || '').toLowerCase().includes(q)
+        || String(a.room_number || '').toLowerCase().includes(q)
+    );
+});
+
+const searchAllReservations = () => {
+    const q = arrivalLookup.value.trim();
+    if (!q) return;
+    router.get(route('frontdesk.reservations.index'), { search: q });
+};
 </script>
 
 <template>
@@ -55,6 +88,7 @@ const activeHotel = computed(() => page.props.activeHotel || { name: 'Eko Grand 
 
                 <div class="flex flex-wrap items-center gap-2.5 flex-shrink-0">
                     <Link 
+                        v-if="can('reservations.manage')"
                         :href="route('frontdesk.reservations.create')" 
                         class="px-5 py-3 bg-white text-primary dark:bg-secondary-200 dark:text-gray-900 font-black text-xs sm:text-sm rounded-2xl shadow-md hover:bg-gray-50 transition transform active:scale-95 flex items-center gap-1.5"
                     >
@@ -65,6 +99,7 @@ const activeHotel = computed(() => page.props.activeHotel || { name: 'Eko Grand 
                     </Link>
 
                     <Link 
+                        v-if="can('frontdesk.room_board')"
                         :href="route('frontdesk.rooms.index')" 
                         class="px-5 py-3 bg-white/15 hover:bg-white/25 text-white font-bold text-xs sm:text-sm rounded-2xl backdrop-blur-md transition flex items-center gap-1.5"
                     >
@@ -74,9 +109,55 @@ const activeHotel = computed(() => page.props.activeHotel || { name: 'Eko Grand 
             </div>
         </div>
 
-        <!-- Low Stock Alert Banner (Phase 6) -->
+        <!-- Overdue Checkout Alert Banner -->
+        <div
+            v-if="overdueCheckouts.length > 0 && canAny(['reservations.view', 'reservations.manage', 'frontdesk.room_board'])"
+            class="p-5 rounded-3xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-800/70 shadow-xs space-y-3"
+        >
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center font-black shrink-0">
+                        <i class="fa-solid fa-clock text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-black text-amber-950 dark:text-amber-200">
+                            {{ overdueCheckouts.length }} Overdue {{ overdueCheckouts.length === 1 ? 'Checkout' : 'Checkouts' }} Requiring Front Desk Action!
+                        </h3>
+                        <p class="text-xs text-amber-800 dark:text-amber-300/90 mt-0.5">
+                            Checkout cutoff (12:00 PM) has passed. Call the room to confirm departure, collect balance &amp; check out, or extend their stay.
+                        </p>
+                    </div>
+                </div>
+                <Link
+                    v-if="can('frontdesk.room_board')"
+                    :href="route('frontdesk.rooms.index')"
+                    class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white transition shadow-2xs shrink-0"
+                >
+                    Open Room Board &rarr;
+                </Link>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-1">
+                <Link
+                    v-for="item in overdueCheckouts.slice(0, 6)"
+                    :key="item.id"
+                    :href="route('frontdesk.reservations.show', item.id)"
+                    class="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-amber-300/80 dark:border-amber-700/60 hover:border-amber-500 text-xs font-bold text-gray-900 dark:text-white flex items-center gap-2 transition"
+                >
+                    <span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 dark:text-rose-300 font-mono text-[10px] font-black">
+                        #{{ item.room_number }}
+                    </span>
+                    <span>{{ item.guest_name }}</span>
+                    <span class="text-[10px] text-amber-700 dark:text-amber-300 font-semibold">
+                        ({{ item.days_overdue > 0 ? `${item.days_overdue}d overdue` : 'Due 12:00 PM' }})
+                    </span>
+                </Link>
+            </div>
+        </div>
+
+        <!-- Low Stock Alert Banner -->
         <div 
-            v-if="metrics.lowStockCount > 0"
+            v-if="metrics.lowStockCount > 0 && canAny(['inventory.stock', 'inventory.purchase_orders'])"
             class="p-5 rounded-3xl bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-200 dark:border-rose-900/60 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
         >
             <div class="flex items-center gap-3.5">
@@ -100,17 +181,179 @@ const activeHotel = computed(() => page.props.activeHotel || { name: 'Eko Grand 
 
             <div class="flex items-center gap-2.5">
                 <Link
+                    v-if="can('inventory.stock')"
                     :href="route('inventory.stock.index', { low_stock: 1 })"
                     class="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition shadow-2xs"
                 >
                     View Low Stock Items
                 </Link>
                 <Link
+                    v-if="can('inventory.purchase_orders')"
                     :href="route('inventory.po.create')"
                     class="px-4 py-2 rounded-xl text-xs font-bold bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 transition"
                 >
                     Restock via PO &rarr;
                 </Link>
+            </div>
+        </div>
+
+        <!-- Today's Expected Arrivals & Fast Reference Check-In Lookup -->
+        <div
+            v-if="canAny(['reservations.view', 'reservations.manage'])"
+            class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-3xl p-5 shadow-xs space-y-4"
+        >
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-sm font-black text-gray-900 dark:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-bell-concierge text-primary"></i>
+                        <span>Today's Expected Arrivals &amp; Quick Check-In Lookup</span>
+                        <span class="px-2 py-0.5 rounded-full bg-primary/10 text-primary dark:bg-secondary/20 dark:text-secondary-200 text-[10px] font-extrabold">
+                            {{ todayArrivalsList.length }} Waiting
+                        </span>
+                    </h3>
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                        Enter a guest's Online Booking Reference (e.g. RES-...), name, or phone to jump straight to check-in.
+                    </p>
+                </div>
+
+                <form @submit.prevent="searchAllReservations" class="flex items-center gap-2 w-full sm:w-auto">
+                    <input
+                        v-model="arrivalLookup"
+                        type="text"
+                        placeholder="Search RES-..., guest name, or phone..."
+                        class="flex-1 sm:w-64 px-3.5 py-2 rounded-xl bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-xs text-gray-900 dark:text-white"
+                    />
+                    <button
+                        type="submit"
+                        class="px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-dark text-white text-xs font-bold transition shrink-0 cursor-pointer"
+                    >
+                        Lookup
+                    </button>
+                </form>
+            </div>
+
+            <div v-if="filteredArrivals.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                <Link
+                    v-for="arr in filteredArrivals"
+                    :key="arr.id"
+                    :href="route('frontdesk.reservations.show', arr.id)"
+                    class="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 hover:border-primary transition flex items-center justify-between gap-3 group"
+                >
+                    <div class="min-w-0 space-y-1">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-mono text-[11px] font-black text-primary dark:text-secondary-200">
+                                {{ arr.reservation_number }}
+                            </span>
+                            <span
+                                v-if="arr.source === 'online'"
+                                class="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 text-[9px] font-black uppercase"
+                            >
+                                Online
+                            </span>
+                            <span
+                                :class="arr.is_paid ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'"
+                                class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase"
+                            >
+                                {{ arr.is_paid ? 'Paid' : `Due ${formatNaira(arr.balance)}` }}
+                            </span>
+                        </div>
+                        <div class="text-xs font-bold text-gray-900 dark:text-white truncate">
+                            {{ arr.guest_name }}
+                        </div>
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400 truncate">
+                            Room #{{ arr.room_number }} ({{ arr.room_type }})
+                            <span v-if="arr.room_status && arr.room_status !== 'available'" class="text-rose-500 font-bold uppercase ml-1">
+                                &middot; {{ arr.room_status }}
+                            </span>
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-1.5 rounded-xl bg-emerald-600 group-hover:bg-emerald-700 text-white text-[10px] font-black shrink-0 transition">
+                        Check In &rarr;
+                    </span>
+                </Link>
+            </div>
+
+            <div v-else class="text-xs text-gray-400 italic">
+                {{ arrivalLookup ? 'No matching arrivals today — click Lookup to search all reservations.' : 'No guests waiting for check-in right now.' }}
+            </div>
+        </div>
+
+        <!-- Today's Checkouts (Due Out Today & Overdue) -->
+        <div
+            v-if="canAny(['reservations.view', 'reservations.manage'])"
+            class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-3xl p-5 shadow-xs space-y-4"
+        >
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-sm font-black text-gray-900 dark:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-door-open text-amber-500"></i>
+                        <span>Rooms Due Out Today &amp; Overdue Checkouts</span>
+                        <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold">
+                            {{ dueOutList.length }} Room{{ dueOutList.length === 1 ? '' : 's' }}
+                        </span>
+                    </h3>
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                        In-house guests scheduled to depart today (12:00 PM) or past their checkout time.
+                    </p>
+                </div>
+
+                <Link
+                    :href="route('frontdesk.reservations.index', { checkout_filter: 'due_or_overdue' })"
+                    class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 text-xs font-bold transition shrink-0"
+                >
+                    View Full Checkout Queue &rarr;
+                </Link>
+            </div>
+
+            <div v-if="dueOutList.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                <Link
+                    v-for="item in dueOutList"
+                    :key="item.id"
+                    :href="route('frontdesk.reservations.show', item.id)"
+                    :class="item.is_overdue
+                        ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800/60 hover:border-rose-500'
+                        : 'bg-gray-50 dark:bg-gray-900/50 border-gray-200 dark:border-gray-700 hover:border-amber-500'"
+                    class="p-3.5 rounded-2xl border transition flex items-center justify-between gap-3 group"
+                >
+                    <div class="min-w-0 space-y-1">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-mono text-xs font-black text-gray-900 dark:text-white">
+                                Room #{{ item.room_number }}
+                            </span>
+                            <span
+                                v-if="item.is_overdue"
+                                class="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[9px] font-black uppercase"
+                            >
+                                {{ item.days_overdue > 0 ? `${item.days_overdue}d Overdue` : 'Overdue 12PM' }}
+                            </span>
+                            <span
+                                v-else
+                                class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[9px] font-black uppercase"
+                            >
+                                Due 12:00 PM
+                            </span>
+                            <span
+                                :class="item.is_paid ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'"
+                                class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase"
+                            >
+                                {{ item.is_paid ? 'Paid' : `Due ${formatNaira(item.balance)}` }}
+                            </span>
+                        </div>
+                        <div class="text-xs font-bold text-gray-900 dark:text-white truncate">
+                            {{ item.guest_name }}
+                        </div>
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400 truncate">
+                            {{ item.room_type }} &middot; Departs {{ item.departure_date }}
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-1.5 rounded-xl bg-amber-600 group-hover:bg-amber-700 text-white text-[10px] font-black shrink-0 transition">
+                        Check Out &rarr;
+                    </span>
+                </Link>
+            </div>
+
+            <div v-else class="text-xs text-gray-400 italic">
+                No rooms are due for checkout today or overdue right now.
             </div>
         </div>
 
@@ -193,10 +436,10 @@ const activeHotel = computed(() => page.props.activeHotel || { name: 'Eko Grand 
         </div>
 
         <!-- 2 Column Section: Recent Bookings & Audit Activity -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div v-if="canAny(['reservations.view', 'reservations.manage', 'admin.logs'])" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             
             <!-- Left (2 Cols): Recent Bookings -->
-            <div class="lg:col-span-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-3xl p-6 shadow-xs space-y-4">
+            <div v-if="canAny(['reservations.view', 'reservations.manage'])" :class="can('admin.logs') ? 'lg:col-span-2' : 'lg:col-span-3'" class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-3xl p-6 shadow-xs space-y-4">
                 <div class="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-700">
                     <h2 class="text-sm font-black uppercase tracking-wider text-gray-900 dark:text-white flex items-center gap-2">
                         <span>📅 Recent Reservations</span>
@@ -251,7 +494,7 @@ const activeHotel = computed(() => page.props.activeHotel || { name: 'Eko Grand 
             </div>
 
             <!-- Right (1 Col): Recent Operations Audit Log -->
-            <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-3xl p-6 shadow-xs space-y-4">
+            <div v-if="can('admin.logs')" :class="canAny(['reservations.view', 'reservations.manage']) ? '' : 'lg:col-span-3'" class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-3xl p-6 shadow-xs space-y-4">
                 <div class="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-700">
                     <h2 class="text-sm font-black uppercase tracking-wider text-gray-900 dark:text-white flex items-center gap-2">
                         <span>📜 Activity Log</span>

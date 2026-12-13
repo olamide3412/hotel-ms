@@ -18,6 +18,7 @@ class Room extends Model
 
     protected $casts = [
         'status' => RoomStatusEnum::class,
+        'images' => 'array',
     ];
 
     public function roomType(): BelongsTo

@@ -5,13 +5,18 @@ namespace App\Http\Controllers\Billing;
 use App\Actions\Billing\RecordPaymentAction;
 use App\Enums\HotelFeatureEnum;
 use App\Enums\PaymentMethodEnum;
+use App\Enums\ReservationStatusEnum;
 use App\Http\Controllers\Controller;
 use App\Models\Folio;
 use App\Models\Hotel;
 use App\Models\Payment;
 use App\Services\Payments\FlutterwaveService;
 use App\Services\Payments\PaystackService;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -62,8 +67,38 @@ class PaymentGatewayController extends Controller
         }
     }
 
-    public function paystackWebhook(Request $request, PaystackService $service, RecordPaymentAction $recordPayment)
+    public function paystackWebhook(Request $request, PaystackService $service, RecordPaymentAction $recordPayment): JsonResponse
     {
+        return $this->handleWebhook(
+            $request,
+            $service,
+            $recordPayment,
+            HotelFeatureEnum::Paystack,
+            PaymentMethodEnum::Paystack,
+            'Paystack'
+        );
+    }
+
+    public function flutterwaveWebhook(Request $request, FlutterwaveService $service, RecordPaymentAction $recordPayment): JsonResponse
+    {
+        return $this->handleWebhook(
+            $request,
+            $service,
+            $recordPayment,
+            HotelFeatureEnum::Flutterwave,
+            PaymentMethodEnum::Flutterwave,
+            'Flutterwave'
+        );
+    }
+
+    private function handleWebhook(
+        Request $request,
+        PaystackService|FlutterwaveService $service,
+        RecordPaymentAction $recordPayment,
+        HotelFeatureEnum $feature,
+        PaymentMethodEnum $method,
+        string $gatewayLabel
+    ): JsonResponse {
         $parsed = $service->parseWebhookPayload($request->all());
         if (! $parsed) {
             return response()->json(['status' => 'ignored'], 200);
@@ -71,74 +106,124 @@ class PaymentGatewayController extends Controller
 
         $folio = Folio::withoutGlobalScopes()->find($parsed['folio_id']);
         if (! $folio) {
+            Log::warning("{$gatewayLabel} webhook ignored: Folio not found", [
+                'folio_id' => $parsed['folio_id'],
+                'reference' => $parsed['reference'],
+            ]);
+
             return response()->json(['error' => 'Folio not found'], 404);
         }
 
-        $hotel = Hotel::find($folio->hotel_id);
-        if (! $hotel || ! $hotel->hasFeature(HotelFeatureEnum::Paystack)) {
-            return response()->json(['error' => 'Paystack disabled for property'], 403);
+        // Cross-tenant / branch tampering guard
+        if (! empty($parsed['hotel_id']) && (int) $parsed['hotel_id'] !== (int) $folio->hotel_id) {
+            Log::warning("{$gatewayLabel} webhook rejected: Hotel/Folio tenant mismatch", [
+                'meta_hotel_id' => $parsed['hotel_id'],
+                'folio_hotel_id' => $folio->hotel_id,
+                'reference' => $parsed['reference'],
+            ]);
+
+            return response()->json(['error' => 'Tenant mismatch'], 403);
         }
 
+        $hotel = Hotel::find($folio->hotel_id);
+        if (! $hotel || ! $hotel->hasFeature($feature)) {
+            return response()->json(['error' => "{$gatewayLabel} disabled for property"], 403);
+        }
+
+        // Strict HMAC / secret hash verification
         if (! $service->verifyWebhook($hotel, $request)) {
+            Log::warning("{$gatewayLabel} webhook rejected: Invalid signature", [
+                'hotel_id' => $hotel->id,
+                'reference' => $parsed['reference'],
+                'ip' => $request->ip(),
+            ]);
+
             return response()->json(['error' => 'Invalid signature'], 401);
         }
 
-        // Strict reference idempotency
-        $existing = Payment::withoutGlobalScopes()
-            ->where('hotel_id', $hotel->id)
-            ->where('reference', $parsed['reference'])
-            ->first();
-
-        if (! $existing) {
-            $recordPayment->execute($folio, [
-                'method' => PaymentMethodEnum::Paystack->value,
-                'amount' => $parsed['amount'],
+        // Currency integrity guard (prevents cross-currency spoofing)
+        $expectedCurrency = strtoupper((string) ($hotel->currency_code ?: 'NGN'));
+        if (! empty($parsed['currency']) && strtoupper($parsed['currency']) !== $expectedCurrency) {
+            Log::warning("{$gatewayLabel} webhook rejected: Currency mismatch", [
+                'hotel_id' => $hotel->id,
                 'reference' => $parsed['reference'],
-                'notes' => 'Online payment settled via Paystack webhook',
-                'gateway_response' => $parsed['gateway_response'],
+                'expected' => $expectedCurrency,
+                'received' => $parsed['currency'],
             ]);
+
+            return response()->json(['error' => 'Currency mismatch'], 422);
         }
 
-        return response()->json(['status' => 'processed'], 200);
-    }
+        // Race-condition-proof idempotent settlement: DB transaction + Folio row lock + unique (hotel_id, reference) index
+        try {
+            $result = DB::transaction(function () use ($folio, $hotel, $parsed, $recordPayment, $method, $gatewayLabel) {
+                $lockedFolio = Folio::withoutGlobalScopes()
+                    ->with('reservation')
+                    ->lockForUpdate()
+                    ->find($folio->id);
 
-    public function flutterwaveWebhook(Request $request, FlutterwaveService $service, RecordPaymentAction $recordPayment)
-    {
-        $parsed = $service->parseWebhookPayload($request->all());
-        if (! $parsed) {
-            return response()->json(['status' => 'ignored'], 200);
+                if (! $lockedFolio) {
+                    return 'missing';
+                }
+
+                $alreadyRecorded = Payment::withoutGlobalScopes()
+                    ->where('hotel_id', $hotel->id)
+                    ->where('reference', $parsed['reference'])
+                    ->exists();
+
+                if ($alreadyRecorded) {
+                    return 'duplicate';
+                }
+
+                $recordPayment->execute($lockedFolio, [
+                    'method' => $method->value,
+                    'amount' => $parsed['amount'],
+                    'reference' => $parsed['reference'],
+                    'notes' => "Online payment settled via {$gatewayLabel} webhook",
+                    'gateway_response' => $parsed['gateway_response'],
+                ]);
+
+                // Confirm tentative online reservation and clear hold expiry so it can never be auto-released
+                if ($lockedFolio->reservation && $lockedFolio->reservation->status === ReservationStatusEnum::Tentative) {
+                    $lockedFolio->reservation->update([
+                        'status' => ReservationStatusEnum::Confirmed->value,
+                        'hold_expires_at' => null,
+                    ]);
+                }
+
+                return 'processed';
+            });
+        } catch (QueryException $e) {
+            // Unique constraint fallback if two concurrent webhook retries race past exists()
+            $sqlState = (string) ($e->errorInfo[0] ?? '');
+            if ($sqlState === '23000' || str_contains(strtolower($e->getMessage()), 'unique')) {
+                Log::info("{$gatewayLabel} webhook duplicate caught by DB unique index", [
+                    'hotel_id' => $hotel->id,
+                    'reference' => $parsed['reference'],
+                ]);
+
+                return response()->json(['status' => 'duplicate'], 200);
+            }
+
+            throw $e;
         }
 
-        $folio = Folio::withoutGlobalScopes()->find($parsed['folio_id']);
-        if (! $folio) {
-            return response()->json(['error' => 'Folio not found'], 404);
-        }
-
-        $hotel = Hotel::find($folio->hotel_id);
-        if (! $hotel || ! $hotel->hasFeature(HotelFeatureEnum::Flutterwave)) {
-            return response()->json(['error' => 'Flutterwave disabled for property'], 403);
-        }
-
-        if (! $service->verifyWebhook($hotel, $request)) {
-            return response()->json(['error' => 'Invalid webhook hash'], 401);
-        }
-
-        $existing = Payment::withoutGlobalScopes()
-            ->where('hotel_id', $hotel->id)
-            ->where('reference', $parsed['reference'])
-            ->first();
-
-        if (! $existing) {
-            $recordPayment->execute($folio, [
-                'method' => PaymentMethodEnum::Flutterwave->value,
-                'amount' => $parsed['amount'],
+        if ($result === 'duplicate') {
+            Log::info("{$gatewayLabel} webhook duplicate ignored (idempotent)", [
+                'hotel_id' => $hotel->id,
                 'reference' => $parsed['reference'],
-                'notes' => 'Online payment settled via Flutterwave webhook',
-                'gateway_response' => $parsed['gateway_response'],
             ]);
+
+            return response()->json(['status' => 'duplicate'], 200);
         }
+
+        Log::info("{$gatewayLabel} webhook payment settled", [
+            'hotel_id' => $hotel->id,
+            'folio_id' => $folio->id,
+            'reference' => $parsed['reference'],
+            'amount' => $parsed['amount'],
+        ]);
 
         return response()->json(['status' => 'processed'], 200);
     }
 }
-

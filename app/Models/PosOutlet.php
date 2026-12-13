@@ -17,6 +17,8 @@ class PosOutlet extends Model
         'hotel_id',
         'name',
         'type',
+        'description',
+        'cover_image',
         'is_active',
     ];
 

@@ -1,0 +1,16 @@
+{
+    "name": "Hotel MS — Online Booking & Dining",
+    "short_name": "Hotel MS",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#0b0a12",
+    "theme_color": "#b3000f",
+    "icons": [
+        {
+            "src": "/favicon.ico",
+            "sizes": "64x64 32x32 24x24 16x16",
+            "type": "image/x-icon"
+        }
+    ]
+}
+

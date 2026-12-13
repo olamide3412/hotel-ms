@@ -52,6 +52,8 @@ class HandleInertiaRequests extends Middleware
                 'client' => $this->getAuthUser('client'),
                 'check' => $this->isAuthenticated(),
                 'type' => $this->getAuthType(),
+                'isSuperAdmin' => fn() => Auth::guard('web')->check() && Auth::guard('web')->user()->isSuperAdmin(),
+                'permissions' => fn() => Auth::guard('web')->check() ? Auth::guard('web')->user()->getPermissionsMap() : [],
             ],
             'flash' => [
                 'success' => fn() => $request->session()->get('success'),
@@ -69,6 +71,14 @@ class HandleInertiaRequests extends Middleware
                 'rc_number' => $rcNumber,
             ],
             'settings' => $settings,
+            'theme_settings' => [
+                'theme_preset'               => $settings['theme_preset'] ?? 'skynet',
+                'theme_primary_color'        => $settings['theme_primary_color'] ?? '#7B00FF',
+                'theme_secondary_color'      => $settings['theme_secondary_color'] ?? '#FBA43D',
+                'theme_dark_mode_preset'     => $settings['theme_dark_mode_preset'] ?? 'white',
+                'theme_dark_mode_text_color' => $settings['theme_dark_mode_text_color'] ?? '#FFFFFF',
+                'theme_dark_mode_tint_color' => $settings['theme_dark_mode_tint_color'] ?? '#C084FC',
+            ],
             'csrf_token' => csrf_token(),
             'turnstileSiteKey' => config('services.turnstile.site_key'),
         ];

@@ -3,8 +3,11 @@ import { ref, computed } from 'vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { formatNaira } from '@/Utils/naira';
+import { useToast } from 'vue-toastification';
+import { optimizeImageFile, formatBytes, MAX_IMAGE_BYTES } from '@/Utils/imageOptimizer';
 
 defineOptions({ layout: AdminLayout });
+const toast = useToast();
 
 const props = defineProps({
     outlets: { type: Array, required: true },
@@ -26,7 +29,68 @@ const editingItem = ref(null);
 const selectedCategoryForItem = ref(null);
 
 // Forms
-const outletForm = useForm({ name: '', type: 'restaurant', is_active: true });
+const outletForm = useForm({
+    name: '',
+    type: 'restaurant',
+    description: '',
+    cover_image: null,
+    remove_cover_image: false,
+    is_active: true,
+});
+const autoOptimizeCover = ref(true);
+const isOptimizingCover = ref(false);
+const coverPreviewUrl = ref(null);
+const coverFileInfo = ref(null);
+const lightboxUrl = ref(null);
+
+const handleOutletCoverSelect = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    let chosen = file;
+    if (autoOptimizeCover.value) {
+        isOptimizingCover.value = true;
+        try {
+            const res = await optimizeImageFile(file);
+            chosen = res.file;
+            if (res.savedBytes > 0) {
+                toast.info(`Optimized cover image to ${formatBytes(chosen.size)}.`);
+            }
+        } catch {
+            // keep original
+        } finally {
+            isOptimizingCover.value = false;
+        }
+    }
+    if (chosen.size > MAX_IMAGE_BYTES) {
+        toast.error(`Image must be under 2 MB (current: ${formatBytes(chosen.size)}). Click "Optimize Image" or pick a smaller file.`);
+        e.target.value = '';
+        return;
+    }
+    outletForm.cover_image = chosen;
+    outletForm.remove_cover_image = false;
+    coverPreviewUrl.value = URL.createObjectURL(chosen);
+    coverFileInfo.value = `${chosen.name} (${formatBytes(chosen.size)})`;
+};
+
+const optimizeCurrentCover = async () => {
+    if (!outletForm.cover_image) return;
+    isOptimizingCover.value = true;
+    try {
+        const res = await optimizeImageFile(outletForm.cover_image);
+        outletForm.cover_image = res.file;
+        coverPreviewUrl.value = URL.createObjectURL(res.file);
+        coverFileInfo.value = `${res.file.name} (${formatBytes(res.file.size)})`;
+        toast.info(`Optimized cover image to ${formatBytes(res.file.size)}.`);
+    } finally {
+        isOptimizingCover.value = false;
+    }
+};
+
+const toggleOutletStatus = (outlet) => {
+    router.patch(route('pos.outlets.toggle-status', outlet.id), {}, {
+        preserveScroll: true,
+    });
+};
 const tableForm = useForm({ label: '', capacity: 4 });
 const categoryForm = useForm({ name: '', sort_order: 0 });
 const itemForm = useForm({
@@ -37,14 +101,24 @@ const itemForm = useForm({
     is_service_chargeable: true,
     is_available: true,
     station_ids: [],
+    image: null,
 });
+
+const handleItemImage = (e) => {
+    itemForm.image = e.target.files[0] || null;
+};
 
 // Outlet CRUD
 const openCreateOutlet = () => {
     editingOutlet.value = null;
     outletForm.reset();
     outletForm.type = 'restaurant';
+    outletForm.description = '';
+    outletForm.cover_image = null;
+    outletForm.remove_cover_image = false;
     outletForm.is_active = true;
+    coverPreviewUrl.value = null;
+    coverFileInfo.value = null;
     showOutletModal.value = true;
 };
 
@@ -52,25 +126,36 @@ const openEditOutlet = (outlet) => {
     editingOutlet.value = outlet;
     outletForm.name = outlet.name;
     outletForm.type = outlet.type;
+    outletForm.description = outlet.description || '';
+    outletForm.cover_image = null;
+    outletForm.remove_cover_image = false;
     outletForm.is_active = Boolean(outlet.is_active);
+    coverPreviewUrl.value = outlet.cover_image ? `/storage/${outlet.cover_image}` : null;
+    coverFileInfo.value = null;
     showOutletModal.value = true;
 };
 
 const submitOutlet = () => {
     if (editingOutlet.value) {
-        outletForm.put(route('pos.outlets.update', editingOutlet.value.id), {
+        outletForm.post(route('pos.outlets.update-post', editingOutlet.value.id), {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 showOutletModal.value = false;
                 editingOutlet.value = null;
+                coverPreviewUrl.value = null;
+                coverFileInfo.value = null;
             },
         });
     } else {
         outletForm.post(route('pos.outlets.store'), {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 showOutletModal.value = false;
                 outletForm.reset();
+                coverPreviewUrl.value = null;
+                coverFileInfo.value = null;
             },
         });
     }
@@ -169,15 +254,19 @@ const openEditItemModal = (item) => {
 
 const submitMenuItem = () => {
     if (editingItem.value) {
-        itemForm.put(route('pos.menu-items.update', editingItem.value.id), {
-            preserveScroll: true,
-            onSuccess: () => {
-                showItemModal.value = false;
-                editingItem.value = null;
-            },
-        });
+        itemForm.transform((data) => ({ ...data, _method: 'put' }))
+            .post(route('pos.menu-items.update', editingItem.value.id), {
+                forceFormData: true,
+                preserveScroll: true,
+                onSuccess: () => {
+                    showItemModal.value = false;
+                    editingItem.value = null;
+                    itemForm.image = null;
+                },
+            });
     } else if (selectedCategoryForItem.value) {
         itemForm.post(route('pos.menu-items.store', selectedCategoryForItem.value.id), {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 showItemModal.value = false;
@@ -231,11 +320,12 @@ const toggleAvailability = (item) => {
                 v-for="outlet in outlets"
                 :key="outlet.id"
                 @click="selectedOutletId = outlet.id"
-                class="px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap"
+                class="px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer"
                 :class="selectedOutlet?.id === outlet.id ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 shadow-sm' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50'"
             >
-                <i class="fa-solid fa-utensils text-xs"></i>
+                <span :class="outlet.is_active ? 'bg-emerald-500' : 'bg-rose-500'" class="w-2 h-2 rounded-full shrink-0" :title="outlet.is_active ? 'Enabled' : 'Disabled'"></span>
                 <span>{{ outlet.name }}</span>
+                <span v-if="!outlet.is_active" class="text-[9px] uppercase font-black opacity-75">(Off)</span>
             </button>
         </div>
 
@@ -243,21 +333,55 @@ const toggleAvailability = (item) => {
         <div v-if="selectedOutlet" class="space-y-6">
             <!-- Outlet Quick Actions -->
             <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 px-6 py-4 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs">
-                <div>
-                    <span class="font-black text-slate-900 dark:text-white text-sm">{{ selectedOutlet.name }}</span>
-                    <span class="ml-2 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 capitalize font-semibold">
-                        {{ selectedOutlet.type.replace('_', ' ') }}
-                    </span>
+                <div class="flex items-center gap-3 min-w-0">
+                    <button
+                        v-if="selectedOutlet.cover_image"
+                        type="button"
+                        @click="lightboxUrl = `/storage/${selectedOutlet.cover_image}`"
+                        class="w-12 h-12 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 cursor-zoom-in"
+                        title="Expand cover photo"
+                    >
+                        <img :src="`/storage/${selectedOutlet.cover_image}`" :alt="selectedOutlet.name" class="w-full h-full object-cover" />
+                    </button>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-black text-slate-900 dark:text-white text-sm">{{ selectedOutlet.name }}</span>
+                            <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 capitalize font-semibold">
+                                {{ selectedOutlet.type.replace('_', ' ') }}
+                            </span>
+                            <span
+                                :class="selectedOutlet.is_active ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'"
+                                class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase"
+                            >
+                                {{ selectedOutlet.is_active ? 'Visible on Website' : 'Disabled / Hidden' }}
+                            </span>
+                        </div>
+                        <p v-if="selectedOutlet.description" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-md">
+                            {{ selectedOutlet.description }}
+                        </p>
+                    </div>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button
+                        type="button"
+                        @click="toggleOutletStatus(selectedOutlet)"
+                        :class="selectedOutlet.is_active
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
+                            : 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100'"
+                        class="px-3 py-1.5 font-bold rounded-lg transition flex items-center gap-1.5 cursor-pointer"
+                        title="Enable or disable this outlet/service on the public website"
+                    >
+                        <i :class="selectedOutlet.is_active ? 'fa-solid fa-toggle-on text-sm' : 'fa-solid fa-toggle-off text-sm'"></i>
+                        <span>{{ selectedOutlet.is_active ? 'Enabled (Turn Off)' : 'Disabled (Turn On)' }}</span>
+                    </button>
                     <Link :href="route('pos.terminal', selectedOutlet.id)" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg transition">
                         Launch Terminal
                     </Link>
-                    <button @click="openEditOutlet(selectedOutlet)" class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold rounded-lg transition">
+                    <button @click="openEditOutlet(selectedOutlet)" class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold rounded-lg transition cursor-pointer">
                         Edit Outlet
                     </button>
-                    <button @click="deleteOutlet(selectedOutlet)" class="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/40 text-rose-600 hover:bg-rose-100 font-bold rounded-lg transition">
-                        Delete Outlet
+                    <button @click="deleteOutlet(selectedOutlet)" class="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/40 text-rose-600 hover:bg-rose-100 font-bold rounded-lg transition cursor-pointer">
+                        Delete
                     </button>
                 </div>
             </div>
@@ -413,30 +537,91 @@ const toggleAvailability = (item) => {
         </div>
     </div>
 
-    <!-- MODAL: Outlet Create / Edit -->
+    <!-- MODAL: Outlet / Service Create / Edit (Compact & Scrollable) -->
     <div v-if="showOutletModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-                <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ editingOutlet ? 'Edit Outlet' : 'New F&B Outlet' }}</h3>
-                <button @click="showOutletModal = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full max-h-[82vh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800">
+            <div class="px-6 py-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 shrink-0">
+                <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ editingOutlet ? 'Edit Outlet / Service' : 'New Outlet / Service' }}</h3>
+                <button @click="showOutletModal = false" class="text-slate-400 hover:text-slate-600 cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <form @submit.prevent="submitOutlet" class="mt-4 space-y-4 text-xs">
+            <form id="outletModalForm" @submit.prevent="submitOutlet" class="p-6 overflow-y-auto space-y-4 text-xs">
                 <div>
-                    <label class="block font-bold uppercase text-slate-500 mb-1">Outlet Name *</label>
-                    <input v-model="outletForm.name" type="text" required placeholder="e.g. Main Restaurant" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl" />
+                    <label class="block font-bold uppercase text-slate-500 mb-1">Outlet / Service Name *</label>
+                    <input v-model="outletForm.name" type="text" required placeholder="e.g. Main Restaurant, Pool & Gym, Reception" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl" />
                 </div>
                 <div>
-                    <label class="block font-bold uppercase text-slate-500 mb-1">Outlet Type *</label>
+                    <label class="block font-bold uppercase text-slate-500 mb-1">Category Type *</label>
                     <select v-model="outletForm.type" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
                         <option v-for="t in outletTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
                     </select>
                 </div>
-                <div class="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                    <button type="button" @click="showOutletModal = false" class="px-4 py-2 font-semibold text-slate-500">Cancel</button>
-                    <button type="submit" :disabled="outletForm.processing" class="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl">Save Outlet</button>
+                <div>
+                    <label class="block font-bold uppercase text-slate-500 mb-1">Short Description (Shown on Homepage Card)</label>
+                    <textarea v-model="outletForm.description" rows="2" placeholder="e.g. Freshly prepared local & continental dishes, grills, and chilled cocktails." class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"></textarea>
                 </div>
+
+                <!-- Cover Photo Upload with WebP Optimizer (< 2 MB) & Lightbox -->
+                <div class="space-y-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="font-bold uppercase text-slate-500">Cover Photo (&lt; 2 MB)</label>
+                        <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                            <input v-model="autoOptimizeCover" type="checkbox" class="rounded text-amber-500" />
+                            <span>Auto-Optimize</span>
+                        </label>
+                    </div>
+                    <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleOutletCoverSelect" class="w-full text-[11px]" />
+                    <div v-if="coverPreviewUrl" class="flex items-center gap-3 pt-1">
+                        <img
+                            :src="coverPreviewUrl"
+                            alt="Cover preview"
+                            @click="lightboxUrl = coverPreviewUrl"
+                            class="w-16 h-12 rounded-lg object-cover border border-slate-200 dark:border-slate-700 cursor-zoom-in"
+                        />
+                        <div class="flex-1 min-w-0 space-y-1">
+                            <div v-if="coverFileInfo" class="text-[10px] text-slate-500 truncate">{{ coverFileInfo }}</div>
+                            <div class="flex items-center gap-2">
+                                <button
+                                    v-if="outletForm.cover_image"
+                                    type="button"
+                                    @click="optimizeCurrentCover"
+                                    :disabled="isOptimizingCover"
+                                    class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-bold cursor-pointer"
+                                >
+                                    {{ isOptimizingCover ? 'Optimizing...' : 'Optimize Image' }}
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="outletForm.cover_image = null; outletForm.remove_cover_image = true; coverPreviewUrl = null; coverFileInfo = null"
+                                    class="px-2 py-0.5 rounded bg-rose-500/15 text-rose-600 text-[10px] font-bold cursor-pointer"
+                                >
+                                    Remove
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Active Toggle -->
+                <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 cursor-pointer">
+                    <div>
+                        <div class="font-bold text-slate-800 dark:text-white">Enable on Public Website</div>
+                        <div class="text-[10px] text-slate-500">Turn off to hide this service/outlet from guests.</div>
+                    </div>
+                    <input v-model="outletForm.is_active" type="checkbox" class="rounded text-emerald-600 w-4 h-4" />
+                </label>
             </form>
+            <div class="px-6 py-4 flex justify-end gap-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900 shrink-0">
+                <button type="button" @click="showOutletModal = false" class="px-4 py-2 font-semibold text-slate-500 cursor-pointer">Cancel</button>
+                <button type="submit" form="outletModalForm" :disabled="outletForm.processing || isOptimizingCover" class="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl cursor-pointer">
+                    {{ outletForm.processing ? 'Saving...' : 'Save Outlet / Service' }}
+                </button>
+            </div>
         </div>
+    </div>
+
+    <!-- Lightbox Preview Modal -->
+    <div v-if="lightboxUrl" @click="lightboxUrl = null" class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/85 backdrop-blur-xs cursor-zoom-out">
+        <img :src="lightboxUrl" alt="Full size cover" class="max-w-full max-h-[88vh] rounded-2xl shadow-2xl object-contain" />
     </div>
 
     <!-- MODAL: Add Table -->
@@ -502,6 +687,10 @@ const toggleAvailability = (item) => {
                 <div>
                     <label class="block font-bold uppercase text-slate-500 mb-1">Description</label>
                     <textarea v-model="itemForm.description" rows="2" placeholder="Optional ingredients or portion notes..." class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"></textarea>
+                </div>
+                <div>
+                    <label class="block font-bold uppercase text-slate-500 mb-1">Dish / Drink Photo (Optional)</label>
+                    <input type="file" accept="image/*" @change="handleItemImage" class="w-full text-xs text-slate-500" />
                 </div>
                 <div v-if="kitchenStations.length > 0">
                     <label class="block font-bold uppercase text-slate-500 mb-1.5">Route to Kitchen Display (KDS) Stations</label>

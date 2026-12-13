@@ -8,6 +8,24 @@
     <title inertia>{{ config('app.name', 'Hotel Management System') }}</title>
 
     <meta name="description" content="Nigerian Hotel Management System - Front Desk, Reservations, Folio Billing, and Hospitality Operations.">
+    <link rel="manifest" href="/manifest.json">
+    @php
+        $themePrimary = \App\Models\Setting::getValue('theme_primary_color', '#7B00FF');
+        $themeSecondary = \App\Models\Setting::getValue('theme_secondary_color', '#FBA43D');
+        $themeDarkHeading = \App\Models\Setting::getValue('theme_dark_mode_text_color', '#FFFFFF');
+    @endphp
+    <meta name="theme-color" content="{{ $themePrimary }}">
+    <style>
+        :root {
+            --color-primary: {{ $themePrimary }};
+            --color-primary-dark: {{ $themePrimary }};
+            --color-secondary-500: {{ $themeSecondary }};
+            --color-secondary-600: {{ $themeSecondary }};
+            --theme-primary: {{ $themePrimary }};
+            --theme-secondary: {{ $themeSecondary }};
+            --theme-dark-heading: {{ $themeDarkHeading }};
+        }
+    </style>
     <link rel="canonical" href="{{ url()->current() }}">
     <meta name="robots" content="noindex, nofollow">
 

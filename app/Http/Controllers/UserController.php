@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Hotel;
 use App\Models\Log;
+use App\Models\Role;
 use App\Models\User;
 use App\Enums\RoleEnums;
 use App\Enums\StatusEnums;
@@ -17,7 +18,16 @@ class UserController extends Controller
 {
     public function index(Request $request)
     {
-        $query = User::with('currentHotel');
+        $actor = auth()->user();
+        $isSuperAdmin = $actor?->isSuperAdmin() ?? false;
+        $actorHotelId = $actor?->current_hotel_id;
+
+        $baseQuery = User::query();
+        if (! $isSuperAdmin && $actorHotelId) {
+            $baseQuery->where('current_hotel_id', $actorHotelId);
+        }
+
+        $query = (clone $baseQuery)->with('currentHotel');
 
         // Search filter
         if ($request->filled('search')) {
@@ -28,8 +38,8 @@ class UserController extends Controller
             });
         }
 
-        // Branch filter
-        if ($request->filled('hotel_id')) {
+        // Branch filter (Super Admins only)
+        if ($isSuperAdmin && $request->filled('hotel_id')) {
             if ($request->hotel_id === 'central') {
                 $query->whereNull('current_hotel_id');
             } else {
@@ -49,24 +59,57 @@ class UserController extends Controller
 
         $users = $query->latest()->paginate(12)->withQueryString();
 
-        $hotels = Hotel::where('is_active', true)->orderBy('name')->get(['id', 'name', 'slug', 'is_active']);
+        $hotelsQuery = Hotel::where('is_active', true)->orderBy('name');
+        if (! $isSuperAdmin && $actorHotelId) {
+            $hotelsQuery->where('id', $actorHotelId);
+        }
+        $hotels = $hotelsQuery->get(['id', 'name', 'slug', 'is_active']);
 
-        // Stats calculation
+        // Stats calculation (scoped to branch for non-Super-Admins)
         $stats = [
-            'total' => User::count(),
-            'active' => User::where('status', StatusEnums::Enable->value)->count(),
-            'disabled' => User::where('status', StatusEnums::Disable->value)->count(),
-            'admins' => User::whereIn('role', [RoleEnums::Administrator->value, RoleEnums::SuperAdministrator->value])->count(),
+            'total' => (clone $baseQuery)->count(),
+            'active' => (clone $baseQuery)->where('status', StatusEnums::Enable->value)->count(),
+            'disabled' => (clone $baseQuery)->where('status', StatusEnums::Disable->value)->count(),
+            'admins' => (clone $baseQuery)->whereIn('role', [RoleEnums::Administrator->value, RoleEnums::SuperAdministrator->value])->count(),
         ];
+
+        $dynamicRoles = Role::orderBy('name')->pluck('slug')->all();
+        $enumRoles = array_map(fn($r) => $r->value, RoleEnums::cases());
+        $availableRoles = array_values(array_unique(array_merge($enumRoles, $dynamicRoles)));
 
         return Inertia::render('Admin/Users/Index', [
             'users' => $users,
             'hotels' => $hotels,
             'filters' => $request->only(['search', 'role', 'status', 'hotel_id']),
             'stats' => $stats,
-            'roles' => array_map(fn($r) => $r->value, RoleEnums::cases()),
+            'roles' => $availableRoles,
             'statuses' => array_map(fn($s) => $s->value, StatusEnums::cases()),
         ]);
+    }
+
+    private function allowedRoleSlugs(): array
+    {
+        $dynamicRoles = Role::pluck('slug')->all();
+        $enumRoles = array_map(fn($r) => $r->value, RoleEnums::cases());
+        $all = array_values(array_unique(array_merge($enumRoles, $dynamicRoles)));
+
+        if (! (auth()->user()?->isSuperAdmin() ?? false)) {
+            $all = array_values(array_filter($all, fn ($r) => $r !== RoleEnums::SuperAdministrator->value));
+        }
+
+        return $all;
+    }
+
+    private function ensureSameBranchOrSuperAdmin(User $target): void
+    {
+        $actor = auth()->user();
+        if (! $actor || $actor->isSuperAdmin()) {
+            return;
+        }
+
+        if ((int) $target->current_hotel_id !== (int) $actor->current_hotel_id) {
+            abort(403, 'You can only manage staff accounts belonging to your own hotel branch.');
+        }
     }
 
     public function store(Request $request)
@@ -75,14 +118,16 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', Password::defaults()],
-            'role' => ['required', Rule::in(array_map(fn($r) => $r->value, RoleEnums::cases()))],
+            'role' => ['required', Rule::in($this->allowedRoleSlugs())],
             'status' => ['nullable', Rule::in(array_map(fn($s) => $s->value, StatusEnums::cases()))],
             'current_hotel_id' => ['nullable', 'exists:hotels,id'],
         ]);
 
         $validated['status'] = $validated['status'] ?? StatusEnums::Enable->value;
         $validated['password'] = Hash::make($validated['password']);
-        if (!array_key_exists('current_hotel_id', $validated) || $validated['current_hotel_id'] === '') {
+        if (! (auth()->user()?->isSuperAdmin() ?? false)) {
+            $validated['current_hotel_id'] = auth()->user()?->current_hotel_id;
+        } elseif (!array_key_exists('current_hotel_id', $validated) || $validated['current_hotel_id'] === '') {
             $validated['current_hotel_id'] = auth()->user()?->current_hotel_id ?: Hotel::first()?->id;
         }
 
@@ -98,20 +143,26 @@ class UserController extends Controller
 
     public function update(Request $request, User $user)
     {
+        $this->ensureSameBranchOrSuperAdmin($user);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
-            'role' => ['required', Rule::in(array_map(fn($r) => $r->value, RoleEnums::cases()))],
+            'role' => ['required', Rule::in($this->allowedRoleSlugs())],
             'status' => ['required', Rule::in(array_map(fn($s) => $s->value, StatusEnums::cases()))],
             'current_hotel_id' => ['nullable', 'exists:hotels,id'],
         ]);
+
+        $targetHotelId = (auth()->user()?->isSuperAdmin() ?? false)
+            ? (!empty($validated['current_hotel_id']) ? $validated['current_hotel_id'] : null)
+            : auth()->user()?->current_hotel_id;
 
         $user->update([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'role' => $validated['role'],
             'status' => $validated['status'],
-            'current_hotel_id' => !empty($validated['current_hotel_id']) ? $validated['current_hotel_id'] : null,
+            'current_hotel_id' => $targetHotelId,
         ]);
 
         Log::create([
@@ -124,6 +175,8 @@ class UserController extends Controller
 
     public function toggleStatus(Request $request, User $user)
     {
+        $this->ensureSameBranchOrSuperAdmin($user);
+
         if ($user->id === auth()->id()) {
             return back()->withErrors(['error' => 'You cannot disable your own active account.']);
         }
@@ -144,6 +197,8 @@ class UserController extends Controller
 
     public function resetPassword(Request $request, User $user)
     {
+        $this->ensureSameBranchOrSuperAdmin($user);
+
         $validated = $request->validate([
             'password' => ['required', 'confirmed', Password::defaults()],
         ]);
@@ -162,6 +217,8 @@ class UserController extends Controller
 
     public function destroy(User $user)
     {
+        $this->ensureSameBranchOrSuperAdmin($user);
+
         if ($user->id === auth()->id()) {
             return back()->withErrors(['error' => 'You cannot delete your own account.']);
         }

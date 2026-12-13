@@ -65,10 +65,38 @@ const serial = computed(() => {
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
         </svg>
       </div>
-      <div class="flex-1 min-w-0">
+      <div class="flex-1 min-w-0 space-y-2.5">
         <p class="text-sm font-medium text-gray-900 dark:text-gray-100 font-mono leading-relaxed bg-gray-50 dark:bg-gray-900/80 p-3 rounded-xl border border-gray-100 dark:border-gray-700/60 break-words">
           {{ log.log }}
         </p>
+
+        <!-- Structured Previous -> New Field Diff -->
+        <div
+          v-if="Array.isArray(log.changes) && log.changes.length > 0"
+          class="rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden text-xs"
+        >
+          <div class="px-3 py-1.5 bg-gray-100/80 dark:bg-gray-900/70 text-[10px] font-extrabold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            Field Changes (Previous &rarr; New)
+          </div>
+          <div class="divide-y divide-gray-100 dark:divide-gray-700/60 bg-white dark:bg-gray-800/60">
+            <div
+              v-for="(chg, idx) in log.changes"
+              :key="idx"
+              class="px-3 py-2 flex flex-wrap items-center gap-2"
+            >
+              <span class="font-bold text-gray-700 dark:text-gray-300 min-w-[110px]">
+                {{ chg.field }}:
+              </span>
+              <span class="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 line-through font-mono break-all">
+                {{ chg.old }}
+              </span>
+              <span class="text-gray-400 font-bold">&rarr;</span>
+              <span class="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold font-mono break-all">
+                {{ chg.new }}
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 

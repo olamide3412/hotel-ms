@@ -5,29 +5,41 @@ namespace App\Services\Payments;
 use App\Models\Hotel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class PaystackService implements PaymentGatewayInterface
 {
     public function secretKey(Hotel $hotel): string
     {
-        return (string) ($hotel->payment_gateway_config['paystack_secret_key']
-            ?? config('services.paystack.secret_key')
-            ?? env('PAYSTACK_SECRET_KEY', ''));
+        $hotelKey = trim((string) ($hotel->payment_gateway_config['paystack_secret_key'] ?? ''));
+
+        return $hotelKey !== ''
+            ? $hotelKey
+            : trim((string) config('services.paystack.secret_key', ''));
+    }
+
+    public function baseUrl(): string
+    {
+        return rtrim((string) config('services.paystack.base_url', 'https://api.paystack.co'), '/');
     }
 
     public function initialize(Hotel $hotel, array $payload): array
     {
         $secret = $this->secretKey($hotel);
         if ($secret === '') {
-            throw new RuntimeException('Paystack Secret Key is not configured for this property.');
+            throw new RuntimeException('Paystack Secret Key is not configured.');
         }
 
         $amountKobo = (int) round(((float) $payload['amount']) * 100);
+        if ($amountKobo <= 0) {
+            throw new RuntimeException('Payment amount must be greater than zero.');
+        }
 
         $response = Http::withToken($secret)
             ->acceptJson()
-            ->post('https://api.paystack.co/transaction/initialize', [
+            ->timeout(15)
+            ->post("{$this->baseUrl()}/transaction/initialize", [
                 'email' => $payload['email'],
                 'amount' => $amountKobo,
                 'reference' => $payload['reference'],
@@ -41,6 +53,12 @@ class PaystackService implements PaymentGatewayInterface
             ]);
 
         if (! $response->successful() || ! ($response->json('status') === true)) {
+            Log::error('Paystack initialize failed', [
+                'hotel_id' => $hotel->id,
+                'reference' => $payload['reference'] ?? null,
+                'http_status' => $response->status(),
+                'message' => $response->json('message'),
+            ]);
             throw new RuntimeException('Paystack initialization failed: ' . ($response->json('message') ?? $response->body()));
         }
 
@@ -51,6 +69,31 @@ class PaystackService implements PaymentGatewayInterface
         ];
     }
 
+    public function verifyTransaction(Hotel $hotel, string $reference): array
+    {
+        $secret = $this->secretKey($hotel);
+        if ($secret === '') {
+            return ['status' => false, 'message' => 'Paystack Secret Key is not configured.'];
+        }
+
+        try {
+            $response = Http::withToken($secret)
+                ->acceptJson()
+                ->timeout(15)
+                ->get("{$this->baseUrl()}/transaction/verify/" . rawurlencode($reference));
+
+            return is_array($response->json()) ? $response->json() : ['status' => false];
+        } catch (\Throwable $e) {
+            Log::error('Paystack verifyTransaction exception', [
+                'hotel_id' => $hotel->id,
+                'reference' => $reference,
+                'exception' => $e->getMessage(),
+            ]);
+
+            return ['status' => false, 'message' => $e->getMessage()];
+        }
+    }
+
     public function verifyWebhook(Hotel $hotel, Request $request): bool
     {
         $secret = $this->secretKey($hotel);
@@ -58,12 +101,22 @@ class PaystackService implements PaymentGatewayInterface
             return false;
         }
 
-        $signature = (string) $request->header('x-paystack-signature', '');
+        // cPanel / Apache CGI header fallback
+        $signature = (string) (
+            $request->header('x-paystack-signature')
+            ?: ($_SERVER['HTTP_X_PAYSTACK_SIGNATURE'] ?? $_SERVER['REDIRECT_HTTP_X_PAYSTACK_SIGNATURE'] ?? '')
+        );
+
         if ($signature === '') {
             return false;
         }
 
-        $computed = hash_hmac('sha512', $request->getContent(), $secret);
+        $rawPayload = $request->getContent();
+        if ($rawPayload === '') {
+            $rawPayload = (string) file_get_contents('php://input');
+        }
+
+        $computed = hash_hmac('sha512', $rawPayload, $secret);
 
         return hash_equals($computed, $signature);
     }
@@ -82,14 +135,17 @@ class PaystackService implements PaymentGatewayInterface
         }
 
         $amountKobo = (int) ($data['amount'] ?? 0);
+        if ($amountKobo <= 0) {
+            return null;
+        }
 
         return [
-            'reference' => (string) $data['reference'],
+            'reference' => trim((string) $data['reference']),
             'amount' => bcdiv((string) $amountKobo, '100', 2),
+            'currency' => strtoupper((string) ($data['currency'] ?? 'NGN')),
             'folio_id' => (int) $meta['folio_id'],
             'hotel_id' => isset($meta['hotel_id']) ? (int) $meta['hotel_id'] : null,
             'gateway_response' => $payload,
         ];
     }
 }
-

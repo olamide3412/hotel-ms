@@ -5,6 +5,7 @@ use App\Http\Middleware\ClientMiddleware;
 use App\Http\Middleware\EnsureActiveHotelSelected;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireHotelFeature;
+use App\Http\Middleware\RequirePermissionMiddleware;
 use App\Http\Middleware\RequireRoleMiddleware;
 use App\Http\Middleware\SuperAdminMiddleware;
 use Illuminate\Foundation\Application;
@@ -27,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin' => AdminMiddleware::class,
             'client' => ClientMiddleware::class,
             'role' => RequireRoleMiddleware::class,
+            'permission' => RequirePermissionMiddleware::class,
             'feature' => RequireHotelFeature::class,
         ]);
         $middleware->validateCsrfTokens(except: [

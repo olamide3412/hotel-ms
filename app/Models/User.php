@@ -53,4 +53,69 @@ class User extends Authenticatable
     {
         return $this->isHotelManager() || $this->role === RoleEnums::FrontDesk->value;
     }
+
+    /**
+     * Resolve all permission names granted to this user via their assigned role.
+     *
+     * @return array<int, string>
+     */
+    public function getPermissionNames(): array
+    {
+        if ($this->isSuperAdmin()) {
+            return \App\Support\PermissionCatalog::allPermissionNames();
+        }
+
+        $slug = strtolower(trim((string) $this->role));
+        if ($slug === '') {
+            return [];
+        }
+
+        $role = Role::with('permissions:id,name')->where('slug', $slug)->first();
+
+        if ($role) {
+            return $role->permissions->pluck('name')->all();
+        }
+
+        // Fallback for isolated tests or unseeded environments
+        return \App\Support\PermissionCatalog::defaultPermissionsForSlug($slug);
+    }
+
+    /**
+     * Return associative map [permission_name => true] for fast frontend/backend checks.
+     *
+     * @return array<string, bool>
+     */
+    public function getPermissionsMap(): array
+    {
+        $map = [];
+        foreach ($this->getPermissionNames() as $name) {
+            $map[$name] = true;
+        }
+        return $map;
+    }
+
+    public function hasPermission(string $permission): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        return in_array($permission, $this->getPermissionNames(), true);
+    }
+
+    public function hasAnyPermission(array $permissions): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        $granted = $this->getPermissionNames();
+        foreach ($permissions as $perm) {
+            if (in_array(trim($perm), $granted, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

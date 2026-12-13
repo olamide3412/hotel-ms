@@ -49,6 +49,28 @@ return [
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
 
+        'reservations' => [
+            'transport' => 'smtp',
+            'scheme' => env('MAIL_RESERVATIONS_SCHEME') ?: env('MAIL_SCHEME'),
+            'host' => env('MAIL_RESERVATIONS_HOST') ?: env('MAIL_HOST', '127.0.0.1'),
+            'port' => env('MAIL_RESERVATIONS_PORT') ?: env('MAIL_PORT', 465),
+            'username' => env('MAIL_RESERVATIONS_USERNAME'),
+            'password' => env('MAIL_RESERVATIONS_PASSWORD'),
+            'timeout' => null,
+            'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
+        ],
+
+        'billing' => [
+            'transport' => 'smtp',
+            'scheme' => env('MAIL_BILLING_SCHEME') ?: env('MAIL_SCHEME'),
+            'host' => env('MAIL_BILLING_HOST') ?: env('MAIL_HOST', '127.0.0.1'),
+            'port' => env('MAIL_BILLING_PORT') ?: env('MAIL_PORT', 465),
+            'username' => env('MAIL_BILLING_USERNAME'),
+            'password' => env('MAIL_BILLING_PASSWORD'),
+            'timeout' => null,
+            'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
+        ],
+
         'ses' => [
             'transport' => 'ses',
         ],
@@ -113,6 +135,25 @@ return [
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
         'name' => env('MAIL_FROM_NAME', 'Example'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Purpose-Specific Sender Addresses (cPanel / Multi-Branch Support)
+    |--------------------------------------------------------------------------
+    */
+
+    'channels' => [
+        'reservations' => [
+            'from_address' => env('MAIL_RESERVATIONS_FROM_ADDRESS') ?: (env('MAIL_RESERVATIONS_USERNAME') ?: env('MAIL_FROM_ADDRESS')),
+            'from_name' => env('MAIL_RESERVATIONS_FROM_NAME') ?: null,
+            'bcc_branch_email' => env('MAIL_RESERVATIONS_BCC_BRANCH', true),
+        ],
+        'billing' => [
+            'from_address' => env('MAIL_BILLING_FROM_ADDRESS') ?: (env('MAIL_BILLING_USERNAME') ?: env('MAIL_FROM_ADDRESS')),
+            'from_name' => env('MAIL_BILLING_FROM_NAME') ?: null,
+            'bcc_branch_email' => env('MAIL_BILLING_BCC_BRANCH', false),
+        ],
     ],
 
 ];

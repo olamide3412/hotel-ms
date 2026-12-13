@@ -14,6 +14,9 @@ enum HotelFeatureEnum: string
     case CashierReconciliation = 'cashier_reconciliation';
     case SmsNotifications = 'sms_notifications';
     case HrDocuments = 'hr_documents';
+    case OnlineBooking = 'online_booking';
+    case OnlineMenuOrdering = 'online_menu_ordering';
+    case QrCodeScanner = 'qr_code_scanner';
 
     public function label(): string
     {
@@ -28,6 +31,9 @@ enum HotelFeatureEnum: string
             self::CashierReconciliation => 'Cashier Shift Reconciliation',
             self::SmsNotifications => 'SMS Notifications (Termii / AT)',
             self::HrDocuments => 'HR Employee Document Uploads',
+            self::OnlineBooking => 'Public Website & Online Booking',
+            self::OnlineMenuOrdering => 'Public Menu & Online F&B Ordering',
+            self::QrCodeScanner => 'Public QR / Barcode Scanner',
         };
     }
 
@@ -44,6 +50,9 @@ enum HotelFeatureEnum: string
             self::CashierReconciliation => 'End-of-shift cashier reconciliation comparing expected vs. actual cash, POS, and transfers.',
             self::SmsNotifications => 'Send booking confirmation SMS and leave/shift alerts via Termii or Africa\'s Talking.',
             self::HrDocuments => 'Upload and store employee contracts, ID copies, and compliance documents.',
+            self::OnlineBooking => 'Serve the public hotel website at / with live room availability, caution fee, and online checkout.',
+            self::OnlineMenuOrdering => 'Allow guests to browse live POS menus at /menu and place room-service or walk-in orders.',
+            self::QrCodeScanner => 'Show the camera QR / barcode Scan button on the public homepage and menu for quick item or code lookup.',
         };
     }
 
@@ -56,6 +65,7 @@ enum HotelFeatureEnum: string
             self::PdfExcelExports => 'Reporting & Documents',
             self::SmsNotifications => 'Communications',
             self::HrDocuments => 'Human Resources',
+            self::OnlineBooking, self::OnlineMenuOrdering, self::QrCodeScanner => 'Public Storefront & Online Booking',
         };
     }
 

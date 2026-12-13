@@ -1,8 +1,11 @@
 <script setup>
 import { Head, Link } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import { usePermissions } from '@/Composables/usePermissions';
 
 defineOptions({ layout: AdminLayout });
+
+const { can } = usePermissions();
 
 const props = defineProps({
     outlets: { type: Array, required: true },
@@ -27,7 +30,7 @@ const props = defineProps({
                 </p>
             </div>
 
-            <div class="flex items-center gap-3">
+            <div v-if="can('pos.menu_manage')" class="flex items-center gap-3">
                 <Link
                     :href="route('pos.menu.index')"
                     class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-2"

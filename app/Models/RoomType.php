@@ -18,6 +18,7 @@ class RoomType extends Model
         'base_rate' => 'decimal:2',
         'max_occupancy' => 'integer',
         'amenities' => 'array',
+        'images' => 'array',
         'is_active' => 'boolean',
     ];
 

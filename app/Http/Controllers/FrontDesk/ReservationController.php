@@ -7,6 +7,7 @@ use App\Actions\Booking\CheckOutGuestAction;
 use App\Actions\Booking\CreateReservationAction;
 use App\Actions\Booking\EarlyCheckoutAction;
 use App\Actions\Booking\ExtendStayAction;
+use App\Actions\Booking\MoveRoomAction;
 use App\Enums\GuestIdTypeEnum;
 use App\Enums\HotelFeatureEnum;
 use App\Enums\ReservationSourceEnum;
@@ -45,6 +46,22 @@ class ReservationController extends Controller
             });
         }
 
+        $nowLagos = Carbon::now('Africa/Lagos');
+        $todayLagos = $nowLagos->toDateString();
+
+        if ($request->filled('checkout_filter')) {
+            $cf = $request->checkout_filter;
+            if ($cf === 'overdue') {
+                $query->overdueCheckout($nowLagos);
+            } elseif ($cf === 'due_today') {
+                $query->where('status', ReservationStatusEnum::CheckedIn->value)
+                      ->whereDate('departure_date', $todayLagos);
+            } elseif ($cf === 'due_or_overdue') {
+                $query->where('status', ReservationStatusEnum::CheckedIn->value)
+                      ->whereDate('departure_date', '<=', $todayLagos);
+            }
+        }
+
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
@@ -56,18 +73,36 @@ class ReservationController extends Controller
         }
 
         $reservations = $query->latest()->paginate(15)->withQueryString();
+        $reservations->getCollection()->transform(function (Reservation $res) use ($nowLagos, $todayLagos) {
+            $isOverdue = $res->isOverdueCheckout($nowLagos);
+            $depStr = $res->departure_date ? Carbon::parse($res->departure_date)->toDateString() : null;
+            $res->setAttribute('is_overdue_checkout', $isOverdue);
+            $res->setAttribute(
+                'is_due_out_today',
+                ! $isOverdue && $res->status === ReservationStatusEnum::CheckedIn && $depStr === $todayLagos
+            );
+
+            return $res;
+        });
 
         $stats = [
             'total' => Reservation::count(),
             'checked_in' => Reservation::where('status', ReservationStatusEnum::CheckedIn->value)->count(),
             'confirmed' => Reservation::where('status', ReservationStatusEnum::Confirmed->value)->count(),
-            'today_arrivals' => Reservation::whereDate('arrival_date', Carbon::today())->count(),
-            'today_departures' => Reservation::whereDate('departure_date', Carbon::today())->count(),
+            'today_arrivals' => Reservation::whereDate('arrival_date', $todayLagos)->count(),
+            'today_departures' => Reservation::whereDate('departure_date', $todayLagos)->count(),
+            'due_today' => Reservation::where('status', ReservationStatusEnum::CheckedIn->value)
+                ->whereDate('departure_date', $todayLagos)
+                ->count(),
+            'overdue_checkouts' => Reservation::overdueCheckout($nowLagos)->count(),
+            'due_or_overdue' => Reservation::where('status', ReservationStatusEnum::CheckedIn->value)
+                ->whereDate('departure_date', '<=', $todayLagos)
+                ->count(),
         ];
 
         return Inertia::render('FrontDesk/Reservations/Index', [
             'reservations' => $reservations,
-            'filters' => $request->only(['search', 'status', 'date']),
+            'filters' => $request->only(['search', 'status', 'date', 'checkout_filter']),
             'stats' => $stats,
             'statuses' => array_map(fn($s) => $s->value, ReservationStatusEnum::cases()),
         ]);
@@ -183,7 +218,7 @@ class ReservationController extends Controller
             $reservation->load(['folio.activeItems', 'folio.payments']);
         }
 
-        // Fetch available rooms of same room type for quick room assignment or room moves
+        // Fetch available rooms of same room type for quick room assignment
         $availableRooms = Room::where('room_type_id', $reservation->room_type_id)
             ->where(function ($q) use ($reservation) {
                 $q->where('status', RoomStatusEnum::Available->value)
@@ -191,19 +226,128 @@ class ReservationController extends Controller
             })
             ->get();
 
+        // Build full room-move candidate list with exact date-clash diagnostics for Front Desk
+        $arrivalStr = Carbon::parse($reservation->arrival_date)->toDateString();
+        $departureStr = Carbon::parse($reservation->departure_date)->toDateString();
+        $todayStr = Carbon::today()->toDateString();
+        $windowStart = ($reservation->status === ReservationStatusEnum::CheckedIn && $todayStr > $arrivalStr && $todayStr < $departureStr)
+            ? $todayStr
+            : $arrivalStr;
+
+        $overlappingByRoom = Reservation::withoutGlobalScopes()
+            ->with('guest:id,first_name,last_name')
+            ->where('hotel_id', $reservation->hotel_id)
+            ->where('id', '!=', $reservation->id)
+            ->whereNotNull('room_id')
+            ->occupyingInventory()
+            ->where('arrival_date', '<', $departureStr)
+            ->where('departure_date', '>', $windowStart)
+            ->orderBy('arrival_date')
+            ->get()
+            ->groupBy('room_id');
+
+        $moveCandidates = Room::with('roomType:id,name,base_rate')
+            ->where('id', '!=', $reservation->room_id)
+            ->whereNotIn('status', [RoomStatusEnum::Maintenance->value, RoomStatusEnum::OutOfService->value])
+            ->orderByRaw('CASE WHEN room_type_id = ? THEN 0 ELSE 1 END, room_number ASC', [$reservation->room_type_id])
+            ->get()
+            ->map(function (Room $room) use ($overlappingByRoom, $reservation) {
+                $clashes = $overlappingByRoom->get($room->id, collect());
+                $firstClash = $clashes->first();
+
+                $conflictSummary = null;
+                if ($firstClash) {
+                    $gName = $firstClash->guest?->full_name ?: 'Another Guest';
+                    $cArr = Carbon::parse($firstClash->arrival_date)->toDateString();
+                    $cDep = Carbon::parse($firstClash->departure_date)->toDateString();
+                    $conflictSummary = "Clashes with {$firstClash->reservation_number} ({$gName}: {$cArr} → {$cDep})";
+                } elseif ($reservation->status === ReservationStatusEnum::CheckedIn && $room->status === RoomStatusEnum::Occupied) {
+                    $conflictSummary = 'Currently occupied by an in-house guest';
+                }
+
+                return [
+                    'id' => $room->id,
+                    'room_number' => $room->room_number,
+                    'floor' => $room->floor,
+                    'status' => $room->status->value,
+                    'room_type_id' => $room->room_type_id,
+                    'room_type_name' => $room->roomType?->name ?? 'Room',
+                    'base_rate' => (float) ($room->roomType?->base_rate ?? 0),
+                    'is_same_type' => (int) $room->room_type_id === (int) $reservation->room_type_id,
+                    'is_free_for_stay' => $conflictSummary === null,
+                    'conflict_summary' => $conflictSummary,
+                ];
+            })
+            ->values();
+
+        $folioBalance = $reservation->folio ? (float) $reservation->folio->balance() : 0.0;
+        $folioTotalCharges = $reservation->folio ? (float) $reservation->folio->totalCharges() : 0.0;
+        $folioTotalPayments = $reservation->folio ? (float) $reservation->folio->totalPayments() : 0.0;
+
         return Inertia::render('FrontDesk/Reservations/Show', [
             'reservation' => $reservation,
             'availableRooms' => $availableRooms,
+            'moveCandidates' => $moveCandidates,
+            'moveWindow' => [
+                'from' => $windowStart,
+                'to' => $departureStr,
+            ],
+            'folioSummary' => $reservation->folio ? [
+                'folio_id' => $reservation->folio->id,
+                'folio_number' => $reservation->folio->folio_number,
+                'total_charges' => $folioTotalCharges,
+                'total_paid' => $folioTotalPayments,
+                'balance' => $folioBalance,
+                'is_paid' => $folioBalance <= 0.01,
+                'caution_fee_amount' => (float) ($reservation->caution_fee_amount ?? 0),
+            ] : null,
+            'idTypes' => array_map(fn ($e) => [
+                'value' => $e->value,
+                'label' => match ($e->value) {
+                    'nin' => 'National ID (NIN)',
+                    'drivers_license' => "Driver's License",
+                    'passport' => 'International Passport',
+                    'voters_card' => "Voter's Card",
+                    default => 'Other Government ID',
+                },
+            ], \App\Enums\GuestIdTypeEnum::cases()),
         ]);
+    }
+
+    public function moveRoom(Request $request, Reservation $reservation, MoveRoomAction $moveAction)
+    {
+        $validated = $request->validate([
+            'new_room_id' => ['required', 'integer', 'exists:rooms,id'],
+            'old_room_status' => ['nullable', 'string', 'in:dirty,maintenance,available'],
+            'reason' => ['required', 'string', 'max:255'],
+        ]);
+
+        $updated = $moveAction->execute(
+            $reservation,
+            (int) $validated['new_room_id'],
+            $validated['old_room_status'] ?? RoomStatusEnum::Dirty->value,
+            $validated['reason']
+        );
+
+        return back()->with('message', "Guest moved successfully to Room #{$updated->room->room_number}.");
     }
 
     public function checkIn(Request $request, Reservation $reservation, CheckInGuestAction $checkInAction)
     {
+        $validIdTypes = implode(',', array_map(fn ($e) => $e->value, \App\Enums\GuestIdTypeEnum::cases()));
+
         $validated = $request->validate([
             'room_id' => ['nullable', 'exists:rooms,id'],
+            'id_type' => ['nullable', 'string', "in:{$validIdTypes}"],
+            'id_number' => ['nullable', 'string', 'max:100'],
+            'allow_unclean_room' => ['nullable', 'boolean'],
         ]);
 
-        $checkInAction->execute($reservation, $validated['room_id'] ?? null);
+        $checkInAction->execute($reservation, $validated['room_id'] ?? null, [
+            'id_type' => $validated['id_type'] ?? null,
+            'id_number' => $validated['id_number'] ?? null,
+            'allow_unclean_room' => (bool) ($validated['allow_unclean_room'] ?? false),
+        ]);
 
         return back()->with('message', "Guest checked in successfully to Room {$reservation->room->room_number}.");
     }

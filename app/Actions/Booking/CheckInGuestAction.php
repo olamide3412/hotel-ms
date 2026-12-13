@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 
 class CheckInGuestAction
 {
-    public function execute(Reservation $reservation, ?int $roomId = null): Reservation
+    public function execute(Reservation $reservation, ?int $roomId = null, array $options = []): Reservation
     {
         if ($reservation->status === ReservationStatusEnum::CheckedIn) {
             throw ValidationException::withMessages(['status' => 'Guest is already checked in.']);
@@ -31,6 +31,20 @@ class CheckInGuestAction
 
         $room = Room::where('hotel_id', $reservation->hotel_id)->findOrFail($assignedRoomId);
 
+        // Never check in to an out-of-service room
+        if ($room->status === RoomStatusEnum::OutOfService) {
+            throw ValidationException::withMessages(['room_id' => "Room #{$room->room_number} is Out of Service and cannot be checked in."]);
+        }
+
+        // Optional room readiness guard: warn/block dirty, cleaning, or maintenance unless staff explicitly confirms override
+        $allowUnclean = (bool) ($options['allow_unclean_room'] ?? false);
+        if (! $allowUnclean && in_array($room->status, [RoomStatusEnum::Dirty, RoomStatusEnum::Cleaning, RoomStatusEnum::Maintenance], true)) {
+            $statusLabel = ucfirst($room->status->value);
+            throw ValidationException::withMessages([
+                'room_id' => "Room #{$room->room_number} is currently marked {$statusLabel}. Pick a clean available room or tick 'Proceed anyway' to override.",
+            ]);
+        }
+
         // Check if room is already occupied by another active check-in
         $isOccupied = Reservation::where('hotel_id', $reservation->hotel_id)
             ->where('room_id', $room->id)
@@ -40,6 +54,24 @@ class CheckInGuestAction
 
         if ($isOccupied) {
             throw ValidationException::withMessages(['room_id' => "Room {$room->room_number} is currently occupied by another guest."]);
+        }
+
+        // Optional Guest ID verification capture at reception
+        $idNote = '';
+        $idType = $options['id_type'] ?? null;
+        $idNumber = isset($options['id_number']) ? trim((string) $options['id_number']) : '';
+        if ($reservation->guest && ($idType || $idNumber !== '')) {
+            $guestUpdates = [];
+            if ($idType) {
+                $guestUpdates['id_type'] = $idType;
+            }
+            if ($idNumber !== '') {
+                $guestUpdates['id_number'] = $idNumber;
+            }
+            if (! empty($guestUpdates)) {
+                $reservation->guest->update($guestUpdates);
+                $idNote = ' (ID verified)';
+            }
         }
 
         $fromStatus = $reservation->status->value;
@@ -57,12 +89,12 @@ class CheckInGuestAction
             'reservation_id' => $reservation->id,
             'from_status' => $fromStatus,
             'to_status' => ReservationStatusEnum::CheckedIn->value,
-            'note' => "Guest checked in to Room {$room->room_number}",
+            'note' => "Guest checked in to Room {$room->room_number}{$idNote}",
             'changed_by' => auth()->id(),
         ]);
 
         if (function_exists('log_new')) {
-            log_new("Checked in reservation {$reservation->reservation_number} into Room {$room->room_number}");
+            log_new("Checked in reservation {$reservation->reservation_number} into Room {$room->room_number}{$idNote}");
         }
 
         return $reservation->fresh(['guest', 'room', 'roomType']);

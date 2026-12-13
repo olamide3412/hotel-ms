@@ -11,6 +11,7 @@ use App\Models\MenuItem;
 use App\Models\PosOutlet;
 use App\Models\PosTable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 class MenuManagementController extends Controller
@@ -46,37 +47,79 @@ class MenuManagementController extends Controller
     public function storeOutlet(Request $request)
     {
         $hotel = auth()->user()?->currentHotel ?: Hotel::first();
+        $validTypes = implode(',', array_map(fn ($e) => $e->value, PosOutletTypeEnum::cases()));
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'type' => ['required', 'string'],
+            'type' => ['required', 'string', "in:{$validTypes}"],
+            'description' => ['nullable', 'string', 'max:500'],
+            'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'is_active' => ['nullable', 'boolean'],
         ]);
+
+        $coverPath = $request->hasFile('cover_image')
+            ? $request->file('cover_image')->store('outlet-covers', 'public')
+            : null;
 
         $outlet = PosOutlet::create([
             'hotel_id' => $hotel->id,
             'name' => $validated['name'],
             'type' => $validated['type'],
-            'is_active' => true,
+            'description' => $validated['description'] ?? null,
+            'cover_image' => $coverPath,
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
         ]);
 
-        return back()->with('success', "Outlet '{$outlet->name}' created.");
+        return back()->with('success', "Outlet / Service '{$outlet->name}' created.");
     }
 
     public function updateOutlet(Request $request, PosOutlet $outlet)
     {
+        $validTypes = implode(',', array_map(fn ($e) => $e->value, PosOutletTypeEnum::cases()));
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'type' => ['required', 'string'],
-            'is_active' => ['boolean'],
+            'type' => ['required', 'string', "in:{$validTypes}"],
+            'description' => ['nullable', 'string', 'max:500'],
+            'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'remove_cover_image' => ['nullable', 'boolean'],
+            'is_active' => ['nullable', 'boolean'],
         ]);
+
+        $coverPath = $outlet->cover_image;
+        if ($request->boolean('remove_cover_image') && $coverPath) {
+            if (Storage::disk('public')->exists($coverPath)) {
+                Storage::disk('public')->delete($coverPath);
+            }
+            $coverPath = null;
+        }
+        if ($request->hasFile('cover_image')) {
+            if ($coverPath && Storage::disk('public')->exists($coverPath)) {
+                Storage::disk('public')->delete($coverPath);
+            }
+            $coverPath = $request->file('cover_image')->store('outlet-covers', 'public');
+        }
 
         $outlet->update([
             'name' => $validated['name'],
             'type' => $validated['type'],
-            'is_active' => $request->boolean('is_active', $outlet->is_active),
+            'description' => array_key_exists('description', $validated) ? $validated['description'] : $outlet->description,
+            'cover_image' => $coverPath,
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : $outlet->is_active,
         ]);
 
-        return back()->with('success', "Outlet '{$outlet->name}' updated.");
+        return back()->with('success', "Outlet / Service '{$outlet->name}' updated.");
+    }
+
+    public function toggleOutletStatus(PosOutlet $outlet)
+    {
+        $outlet->update([
+            'is_active' => ! $outlet->is_active,
+        ]);
+
+        $stateLabel = $outlet->is_active ? 'enabled' : 'disabled';
+
+        return back()->with('success', "Outlet / Service '{$outlet->name}' {$stateLabel}.");
     }
 
     public function destroyOutlet(PosOutlet $outlet)
@@ -174,15 +217,20 @@ class MenuManagementController extends Controller
             'is_service_chargeable' => ['boolean'],
             'station_ids' => ['nullable', 'array'],
             'station_ids.*' => ['integer', 'exists:kitchen_stations,id'],
+            'image' => ['nullable', 'image', 'max:4096'],
         ]);
 
         $price = number_format((float) $validated['price'], 2, '.', '');
+        $imagePath = $request->hasFile('image')
+            ? $request->file('image')->store('menu-items', 'public')
+            : null;
 
         $item = MenuItem::create([
             'menu_category_id' => $category->id,
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
             'price' => $price,
+            'image_path' => $imagePath,
             'is_taxable' => $request->boolean('is_taxable', true),
             'is_service_chargeable' => $request->boolean('is_service_chargeable', true),
             'is_available' => true,
@@ -206,18 +254,24 @@ class MenuManagementController extends Controller
             'is_service_chargeable' => ['boolean'],
             'station_ids' => ['nullable', 'array'],
             'station_ids.*' => ['integer', 'exists:kitchen_stations,id'],
+            'image' => ['nullable', 'image', 'max:4096'],
         ]);
 
         $price = number_format((float) $validated['price'], 2, '.', '');
-
-        $item->update([
+        $updateData = [
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
             'price' => $price,
             'is_available' => $request->boolean('is_available', $item->is_available),
             'is_taxable' => $request->boolean('is_taxable', $item->is_taxable),
             'is_service_chargeable' => $request->boolean('is_service_chargeable', $item->is_service_chargeable),
-        ]);
+        ];
+
+        if ($request->hasFile('image')) {
+            $updateData['image_path'] = $request->file('image')->store('menu-items', 'public');
+        }
+
+        $item->update($updateData);
 
         if ($request->has('station_ids')) {
             $item->stations()->sync($validated['station_ids'] ?? []);

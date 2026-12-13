@@ -24,6 +24,7 @@ class Reservation extends Model
         'source' => ReservationSourceEnum::class,
         'arrival_date' => 'date',
         'departure_date' => 'date',
+        'hold_expires_at' => 'datetime',
         'actual_check_in_at' => 'datetime',
         'actual_check_out_at' => 'datetime',
         'rate_applied' => 'decimal:2',
@@ -60,6 +61,60 @@ class Reservation extends Model
     public function folio(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(Folio::class);
+    }
+
+    /**
+     * Reservations actively occupying room inventory (ignores expired unpaid tentative holds).
+     */
+    public function scopeOccupyingInventory($query)
+    {
+        return $query
+            ->whereIn('status', [
+                ReservationStatusEnum::Tentative->value,
+                ReservationStatusEnum::Confirmed->value,
+                ReservationStatusEnum::CheckedIn->value,
+            ])
+            ->where(function ($q) {
+                $q->where('status', '!=', ReservationStatusEnum::Tentative->value)
+                  ->orWhereNull('hold_expires_at')
+                  ->orWhere('hold_expires_at', '>', Carbon::now());
+            });
+    }
+
+    /**
+     * Checked-in stays whose checkout time (12:00 PM Africa/Lagos on departure date) has passed.
+     */
+    public function scopeOverdueCheckout($query, ?Carbon $now = null)
+    {
+        $nowLagos = ($now ? $now->copy() : Carbon::now())->setTimezone('Africa/Lagos');
+        $todayStr = $nowLagos->toDateString();
+        $pastCheckoutCutoff = $nowLagos->hour >= 12;
+
+        return $query
+            ->where('status', ReservationStatusEnum::CheckedIn->value)
+            ->where(function ($q) use ($todayStr, $pastCheckoutCutoff) {
+                $q->whereDate('departure_date', '<', $todayStr);
+                if ($pastCheckoutCutoff) {
+                    $q->orWhereDate('departure_date', '=', $todayStr);
+                }
+            });
+    }
+
+    public function isOverdueCheckout(?Carbon $now = null): bool
+    {
+        if ($this->status !== ReservationStatusEnum::CheckedIn || ! $this->departure_date) {
+            return false;
+        }
+
+        $nowLagos = ($now ? $now->copy() : Carbon::now())->setTimezone('Africa/Lagos');
+        $todayStr = $nowLagos->toDateString();
+        $depStr = Carbon::parse($this->departure_date)->toDateString();
+
+        if ($depStr < $todayStr) {
+            return true;
+        }
+
+        return $depStr === $todayStr && $nowLagos->hour >= 12;
     }
 
     public function getNightsCountAttribute(): int

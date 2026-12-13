@@ -131,7 +131,7 @@ class PosController extends Controller
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $menuItem = MenuItem::findOrFail($validated['menu_item_id']);
+        $menuItem = MenuItem::whereHas('category.outlet')->findOrFail($validated['menu_item_id']);
 
         $action->execute(
             $order,
@@ -145,6 +145,8 @@ class PosController extends Controller
 
     public function updateItemQuantity(Request $request, PosOrder $order, PosOrderItem $item)
     {
+        abort_unless((int) $item->pos_order_id === (int) $order->id, 404);
+
         $validated = $request->validate([
             'quantity' => ['nullable', 'integer', 'min:0'],
             'notes' => ['nullable', 'string', 'max:255'],

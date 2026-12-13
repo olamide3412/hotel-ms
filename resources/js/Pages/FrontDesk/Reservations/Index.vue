@@ -32,6 +32,7 @@ const toast = useToast();
 const search = ref(props.filters.search || '');
 const selectedStatus = ref(props.filters.status || '');
 const selectedDate = ref(props.filters.date || '');
+const checkoutFilter = ref(props.filters.checkout_filter || '');
 
 const applyFilters = () => {
     router.get(
@@ -40,9 +41,15 @@ const applyFilters = () => {
             search: search.value,
             status: selectedStatus.value,
             date: selectedDate.value,
+            checkout_filter: checkoutFilter.value,
         },
         { preserveState: true, replace: true }
     );
+};
+
+const setCheckoutFilter = (val) => {
+    checkoutFilter.value = val;
+    applyFilters();
 };
 
 let searchTimeout;
@@ -164,6 +171,61 @@ const getStatusBadge = (status) => {
             </div>
         </div>
 
+        <!-- Quick Checkout Queue Tabs (Due Out Today & Overdue) -->
+        <div class="flex flex-wrap items-center gap-2">
+            <button
+                type="button"
+                @click="setCheckoutFilter('')"
+                :class="!checkoutFilter
+                    ? 'bg-primary text-white border-primary shadow-xs'
+                    : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-primary/50'"
+                class="px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer"
+            >
+                All Reservations
+            </button>
+            <button
+                type="button"
+                @click="setCheckoutFilter('due_or_overdue')"
+                :class="checkoutFilter === 'due_or_overdue'
+                    ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                    : 'bg-white dark:bg-gray-800 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:border-amber-500'"
+                class="px-3.5 py-2 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+            >
+                <i class="fa-solid fa-door-open text-[11px]"></i>
+                <span>All Due Out &amp; Overdue</span>
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-black/10 dark:bg-white/10">
+                    {{ stats.due_or_overdue || 0 }}
+                </span>
+            </button>
+            <button
+                type="button"
+                @click="setCheckoutFilter('due_today')"
+                :class="checkoutFilter === 'due_today'
+                    ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+                    : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-amber-400'"
+                class="px-3.5 py-2 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+            >
+                <span>Due Out Today (12PM)</span>
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                    {{ stats.due_today || 0 }}
+                </span>
+            </button>
+            <button
+                type="button"
+                @click="setCheckoutFilter('overdue')"
+                :class="checkoutFilter === 'overdue'
+                    ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                    : 'bg-white dark:bg-gray-800 text-rose-600 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:border-rose-500'"
+                class="px-3.5 py-2 rounded-xl border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+            >
+                <i class="fa-solid fa-clock text-[11px]"></i>
+                <span>Overdue Checkouts</span>
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500/15 text-rose-600 dark:text-rose-300">
+                    {{ stats.overdue_checkouts || 0 }}
+                </span>
+            </button>
+        </div>
+
         <!-- Filter Controls -->
         <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
             
@@ -283,6 +345,25 @@ const getStatusBadge = (status) => {
                                 >
                                     {{ res.status }}
                                 </span>
+                                <div v-if="res.is_overdue_checkout" class="mt-1">
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black uppercase tracking-wider">
+                                        <i class="fa-solid fa-clock text-[8px]"></i> Overdue Checkout
+                                    </span>
+                                </div>
+                                <div v-else-if="res.is_due_out_today" class="mt-1">
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-400/50 text-[9px] font-black uppercase tracking-wider">
+                                        Due Out 12PM
+                                    </span>
+                                </div>
+                                <div
+                                    v-if="res.status === 'tentative' && res.hold_expires_at"
+                                    class="mt-1 text-[10px] font-bold"
+                                    :class="new Date(res.hold_expires_at) > new Date() ? 'text-amber-600 dark:text-amber-400' : 'text-rose-500'"
+                                >
+                                    {{ new Date(res.hold_expires_at) > new Date()
+                                        ? `Online Hold · exp ${new Date(res.hold_expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                                        : 'Online Hold Expired' }}
+                                </div>
                             </td>
 
                             <!-- Action Buttons -->
