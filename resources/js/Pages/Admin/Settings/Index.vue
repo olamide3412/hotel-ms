@@ -307,7 +307,7 @@ const submitContact = () => {
             <button
                 type="button"
                 @click="activeTab = 'features'"
-                :class="activeTab === 'features' ? 'bg-indigo-600 text-white shadow' : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
+                :class="activeTab === 'features' ? 'bg-primary text-white shadow' : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
                 class="px-4 py-2 rounded-xl text-sm font-bold transition"
             >
                 🎛️ Feature Toggles
@@ -315,7 +315,7 @@ const submitContact = () => {
             <button
                 type="button"
                 @click="activeTab = 'integrations'"
-                :class="activeTab === 'integrations' ? 'bg-indigo-600 text-white shadow' : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
+                :class="activeTab === 'integrations' ? 'bg-primary text-white shadow' : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
                 class="px-4 py-2 rounded-xl text-sm font-bold transition"
             >
                 🔌 Gateways, SMS &amp; Branding
@@ -323,7 +323,7 @@ const submitContact = () => {
             <button
                 type="button"
                 @click="activeTab = 'contact'"
-                :class="activeTab === 'contact' ? 'bg-indigo-600 text-white shadow' : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
+                :class="activeTab === 'contact' ? 'bg-primary text-white shadow' : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'"
                 class="px-4 py-2 rounded-xl text-sm font-bold transition"
             >
                 📞 Global Contact Info
@@ -388,7 +388,7 @@ const submitContact = () => {
                     v-if="canManageHotel"
                     type="submit"
                     :disabled="featureForm.processing"
-                    class="py-3 px-8 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-lg transition disabled:opacity-50 text-sm"
+                    class="py-3 px-8 bg-primary hover:bg-primary-dark text-white font-bold rounded-xl shadow-lg transition disabled:opacity-50 text-sm cursor-pointer"
                 >
                     {{ featureForm.processing ? 'Saving...' : 'Save Feature Toggles' }}
                 </button>
@@ -701,7 +701,7 @@ const submitContact = () => {
                     v-if="canManageHotel"
                     type="submit"
                     :disabled="integrationForm.processing"
-                    class="py-3 px-8 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-lg transition disabled:opacity-50 text-sm"
+                    class="py-3 px-8 bg-primary hover:bg-primary-dark text-white font-bold rounded-xl shadow-lg transition disabled:opacity-50 text-sm cursor-pointer"
                 >
                     {{ integrationForm.processing ? 'Saving...' : 'Save Integration Settings' }}
                 </button>
@@ -758,7 +758,7 @@ const submitContact = () => {
                     v-if="isSuperAdmin"
                     type="submit"
                     :disabled="contactForm.processing"
-                    class="py-3 px-8 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-lg transition disabled:opacity-50 text-sm"
+                    class="py-3 px-8 bg-primary hover:bg-primary-dark text-white font-bold rounded-xl shadow-lg transition disabled:opacity-50 text-sm cursor-pointer"
                 >
                     {{ contactForm.processing ? 'Saving...' : 'Save Contact Settings' }}
                 </button>

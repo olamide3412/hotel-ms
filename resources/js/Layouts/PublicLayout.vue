@@ -252,10 +252,10 @@ const canOrderMenu = computed(() => props.hotel.features?.online_menu_ordering !
                             </div>
                         </div>
                         <div class="flex items-center gap-2 pt-2">
-                            <a v-if="hotel.social_links?.instagram" :href="hotel.social_links.instagram" target="_blank" :class="isDark ? 'bg-[#1a1726] hover:bg-[#b3000f]' : 'bg-slate-100 hover:bg-[#b3000f] hover:text-white'" class="w-9 h-9 rounded-full flex items-center justify-center transition">
+                            <a v-if="hotel.social_links?.instagram" :href="hotel.social_links.instagram" target="_blank" :class="isDark ? 'bg-[#1a1726] hover:bg-primary' : 'bg-slate-100 hover:bg-primary hover:text-white'" class="w-9 h-9 rounded-full flex items-center justify-center transition">
                                 <i class="fa-brands fa-instagram"></i>
                             </a>
-                            <a v-if="hotel.social_links?.tiktok" :href="hotel.social_links.tiktok" target="_blank" :class="isDark ? 'bg-[#1a1726] hover:bg-[#b3000f]' : 'bg-slate-100 hover:bg-[#b3000f] hover:text-white'" class="w-9 h-9 rounded-full flex items-center justify-center transition">
+                            <a v-if="hotel.social_links?.tiktok" :href="hotel.social_links.tiktok" target="_blank" :class="isDark ? 'bg-[#1a1726] hover:bg-primary' : 'bg-slate-100 hover:bg-primary hover:text-white'" class="w-9 h-9 rounded-full flex items-center justify-center transition">
                                 <i class="fa-brands fa-tiktok"></i>
                             </a>
                             <a v-if="whatsappNumber" :href="`https://wa.me/${whatsappNumber}`" target="_blank" :class="isDark ? 'bg-[#1a1726] hover:bg-emerald-600' : 'bg-slate-100 hover:bg-emerald-600 hover:text-white'" class="w-9 h-9 rounded-full flex items-center justify-center transition">
@@ -268,19 +268,19 @@ const canOrderMenu = computed(() => props.hotel.features?.online_menu_ordering !
                     <div class="lg:col-span-7">
                         <div class="text-[11px] font-extrabold uppercase tracking-widest opacity-50 mb-3">Visit &amp; Contact</div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                            <a :href="mapsUrl" target="_blank" :class="isDark ? 'bg-[#1a1726] border-white/10 hover:border-[#b3000f]' : 'bg-slate-50 border-slate-200 hover:border-[#b3000f]'" class="p-4 rounded-2xl border flex items-center justify-between gap-3 transition">
+                            <a :href="mapsUrl" target="_blank" :class="isDark ? 'bg-[#1a1726] border-white/10 hover:border-primary' : 'bg-slate-50 border-slate-200 hover:border-primary'" class="p-4 rounded-2xl border flex items-center justify-between gap-3 transition">
                                 <div class="min-w-0">
                                     <div class="text-[10px] uppercase font-bold opacity-50">Address</div>
                                     <div class="font-bold truncate mt-0.5">{{ hotel.address }}</div>
                                 </div>
-                                <span class="text-[#d10e1e] font-bold shrink-0">Directions &rsaquo;</span>
+                                <span class="text-primary font-bold shrink-0">Directions &rsaquo;</span>
                             </a>
-                            <a :href="`tel:${hotel.phone}`" :class="isDark ? 'bg-[#1a1726] border-white/10 hover:border-[#b3000f]' : 'bg-slate-50 border-slate-200 hover:border-[#b3000f]'" class="p-4 rounded-2xl border flex items-center justify-between gap-3 transition">
+                            <a :href="`tel:${hotel.phone}`" :class="isDark ? 'bg-[#1a1726] border-white/10 hover:border-primary' : 'bg-slate-50 border-slate-200 hover:border-primary'" class="p-4 rounded-2xl border flex items-center justify-between gap-3 transition">
                                 <div class="min-w-0">
                                     <div class="text-[10px] uppercase font-bold opacity-50">Phone</div>
                                     <div class="font-bold truncate mt-0.5">{{ hotel.phone }}</div>
                                 </div>
-                                <span class="text-[#d10e1e] font-bold shrink-0">Call &rsaquo;</span>
+                                <span class="text-primary font-bold shrink-0">Call &rsaquo;</span>
                             </a>
                             <a v-if="whatsappNumber" :href="`https://wa.me/${whatsappNumber}`" target="_blank" :class="isDark ? 'bg-[#1a1726] border-white/10 hover:border-emerald-500' : 'bg-slate-50 border-slate-200 hover:border-emerald-500'" class="p-4 rounded-2xl border flex items-center justify-between gap-3 transition">
                                 <div class="min-w-0">
@@ -289,12 +289,12 @@ const canOrderMenu = computed(() => props.hotel.features?.online_menu_ordering !
                                 </div>
                                 <span :class="isDark ? 'text-emerald-400' : 'text-emerald-600'" class="font-bold shrink-0">Chat &rsaquo;</span>
                             </a>
-                            <a :href="`mailto:${hotel.email}`" :class="isDark ? 'bg-[#1a1726] border-white/10 hover:border-[#b3000f]' : 'bg-slate-50 border-slate-200 hover:border-[#b3000f]'" class="p-4 rounded-2xl border flex items-center justify-between gap-3 transition">
+                            <a :href="`mailto:${hotel.email}`" :class="isDark ? 'bg-[#1a1726] border-white/10 hover:border-primary' : 'bg-slate-50 border-slate-200 hover:border-primary'" class="p-4 rounded-2xl border flex items-center justify-between gap-3 transition">
                                 <div class="min-w-0">
                                     <div class="text-[10px] uppercase font-bold opacity-50">Email</div>
                                     <div class="font-bold truncate mt-0.5">{{ hotel.email }}</div>
                                 </div>
-                                <span class="text-[#d10e1e] font-bold shrink-0">Email &rsaquo;</span>
+                                <span class="text-primary font-bold shrink-0">Email &rsaquo;</span>
                             </a>
                         </div>
                     </div>
@@ -312,7 +312,7 @@ const canOrderMenu = computed(() => props.hotel.features?.online_menu_ordering !
             v-if="canOrderMenu"
             type="button"
             @click="emit('open-cart')"
-            class="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white shadow-2xl flex items-center justify-center transition transform hover:scale-105 cursor-pointer"
+            class="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-primary hover:bg-primary-dark text-white shadow-2xl flex items-center justify-center transition transform hover:scale-105 cursor-pointer"
             title="Open Order Cart"
         >
             <i class="fa-solid fa-bag-shopping text-lg"></i>

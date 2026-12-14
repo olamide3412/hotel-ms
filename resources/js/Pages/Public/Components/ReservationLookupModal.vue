@@ -47,7 +47,7 @@ const lookup = async () => {
             <form @submit.prevent="lookup" class="space-y-3 text-xs">
                 <input v-model="reservationNumber" type="text" required placeholder="Booking Reference (e.g. RES-261129-ABCD)" class="w-full px-4 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white font-mono" />
                 <input v-model="contact" type="text" required placeholder="Email or Phone used during booking" class="w-full px-4 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
-                <button type="submit" :disabled="loading" class="w-full py-2.5 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white font-bold transition disabled:opacity-50">
+                <button type="submit" :disabled="loading" class="w-full py-2.5 rounded-full bg-primary hover:bg-primary-dark text-white font-bold transition disabled:opacity-50">
                     {{ loading ? 'Searching...' : 'Find My Reservation' }}
                 </button>
             </form>
@@ -66,7 +66,7 @@ const lookup = async () => {
                 <div v-if="result.folio" class="pt-2 border-t border-white/10 space-y-1">
                     <div class="flex justify-between"><span class="opacity-60">Total Charges:</span><span class="font-mono">{{ formatNaira(result.folio.total_charges) }}</span></div>
                     <div class="flex justify-between"><span class="opacity-60">Paid:</span><span class="font-mono text-emerald-400">{{ formatNaira(result.folio.total_payments) }}</span></div>
-                    <div class="flex justify-between font-black text-sm"><span>Balance:</span><span class="font-mono text-[#ff4d5a]">{{ formatNaira(result.folio.balance) }}</span></div>
+                    <div class="flex justify-between font-black text-sm"><span>Balance:</span><span class="font-mono text-primary">{{ formatNaira(result.folio.balance) }}</span></div>
                 </div>
                 <a v-if="result.invoice_pdf_url" :href="result.invoice_pdf_url" class="block text-center py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">
                     Download Official PDF Receipt

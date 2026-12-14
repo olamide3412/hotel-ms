@@ -419,7 +419,7 @@ const submitBooking = async () => {
             <div class="px-4 py-3.5 sm:p-5 pt-[max(0.875rem,env(safe-area-inset-top))] sm:pt-5 border-b border-white/10 space-y-2.5 sm:space-y-3 shrink-0">
                 <div class="flex items-center justify-between gap-2">
                     <div class="min-w-0">
-                        <h3 class="text-base sm:text-lg font-black truncate">Reserve Your Stay — {{ hotel.name }}</h3>
+                        <h3 class="text-base sm:text-lg font-black truncate">Reserve Your Stay â€” {{ hotel.name }}</h3>
                         <p class="text-[11px] text-[#9893ad] truncate">Choose room, pick dates, enter guest details, and confirm.</p>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
@@ -441,11 +441,11 @@ const submitBooking = async () => {
 
                 <div class="grid grid-cols-4 gap-2 text-[10px] font-bold uppercase tracking-wider">
                     <div class="space-y-1">
-                        <div :class="stepStatus.rooms ? 'bg-emerald-400' : 'bg-[#b3000f]'" class="h-1.5 rounded-full"></div>
+                        <div :class="stepStatus.rooms ? 'bg-emerald-400' : 'bg-primary'" class="h-1.5 rounded-full"></div>
                         <span :class="stepStatus.rooms ? 'text-emerald-400' : 'text-white'">1. Rooms</span>
                     </div>
                     <div class="space-y-1">
-                        <div :class="stepStatus.dates ? 'bg-emerald-400' : 'bg-[#b3000f]'" class="h-1.5 rounded-full"></div>
+                        <div :class="stepStatus.dates ? 'bg-emerald-400' : 'bg-primary'" class="h-1.5 rounded-full"></div>
                         <span :class="stepStatus.dates ? 'text-emerald-400' : 'text-white'">2. Nights</span>
                     </div>
                     <div class="space-y-1">
@@ -482,7 +482,7 @@ const submitBooking = async () => {
                         </div>
                     </div>
                     <div class="flex justify-between"><span class="opacity-60">Folio #:</span><span class="font-mono font-bold">{{ bookingSuccess.folio_number }}</span></div>
-                    <div class="flex justify-between"><span class="opacity-60">Total Amount:</span><span class="font-mono font-black text-[#ff4d5a]">{{ formatNaira(bookingSuccess.total_due) }}</span></div>
+                    <div class="flex justify-between"><span class="opacity-60">Total Amount:</span><span class="font-mono font-black text-primary">{{ formatNaira(bookingSuccess.total_due) }}</span></div>
                     <div v-if="bookingSuccess.email_sent && bookingSuccess.guest_email" class="pt-2 border-t border-white/10 text-[11px] text-emerald-300/90 flex items-center justify-center gap-1.5">
                         <i class="fa-solid fa-envelope-circle-check"></i>
                         <span>Confirmation emailed to <strong>{{ bookingSuccess.guest_email }}</strong></span>
@@ -498,7 +498,7 @@ const submitBooking = async () => {
                         <i class="fa-solid fa-file-pdf text-rose-400"></i>
                         <span>Download Booking Slip (PDF)</span>
                     </a>
-                    <button type="button" @click="emit('close')" class="px-8 py-3 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white font-bold text-xs cursor-pointer">
+                    <button type="button" @click="emit('close')" class="px-8 py-3 rounded-full bg-primary hover:bg-primary-dark text-white font-bold text-xs cursor-pointer">
                         Done
                     </button>
                 </div>
@@ -509,7 +509,7 @@ const submitBooking = async () => {
                 <!-- Step 1: Room Selection (Photo Cards) -->
                 <div class="space-y-2.5">
                     <div class="flex items-center gap-2">
-                        <span class="w-5 h-5 rounded-full bg-[#b3000f] text-white text-[10px] font-black flex items-center justify-center">1</span>
+                        <span class="w-5 h-5 rounded-full bg-primary text-white text-[10px] font-black flex items-center justify-center">1</span>
                         <label class="text-xs font-black text-white">Choose a room</label>
                     </div>
                     <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -787,7 +787,7 @@ const submitBooking = async () => {
                                     :disabled="cell.isPast || cell.isBooked || (cell.isTooFar && !pickingEndNight)"
                                     @click="pickCalendarDay(cell)"
                                     :class="{
-                                        'bg-[#b3000f] text-white font-black': cell.isSelected,
+                                        'bg-primary text-white font-black': cell.isSelected,
                                         'bg-rose-950/60 text-rose-400 line-through cursor-not-allowed': cell.isBooked && !cell.isSelected,
                                         'opacity-30 cursor-not-allowed': (cell.isPast || (cell.isTooFar && !pickingEndNight)) && !cell.isBooked && !cell.isSelected,
                                         'hover:bg-white/10 text-[#ecebf6]': !cell.isPast && !cell.isBooked && !(cell.isTooFar && !pickingEndNight) && !cell.isSelected,
@@ -799,7 +799,7 @@ const submitBooking = async () => {
                             </template>
                         </div>
                         <div class="flex items-center gap-4 text-[10px] opacity-75 mt-2.5 pt-2 border-t border-white/10">
-                            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-[#b3000f]"></span> Selected</span>
+                            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-primary"></span> Selected</span>
                             <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-rose-950 border border-rose-500/40"></span> Booked</span>
                             <span v-if="loadingCalendar" class="italic">Syncing...</span>
                             <button
@@ -889,7 +889,7 @@ const submitBooking = async () => {
                                 <div class="font-bold text-amber-300">Refundable Caution Fee ({{ formatNaira(hotel.caution_fee_amount) }})</div>
                                 <div class="text-[11px] opacity-70">Refunded automatically to your Nigerian bank account upon room inspection at checkout.</div>
                             </div>
-                            <input v-model="includeCautionFee" type="checkbox" class="rounded text-[#b3000f] w-4 h-4" />
+                            <input v-model="includeCautionFee" type="checkbox" class="rounded text-primary w-4 h-4" />
                         </label>
 
                         <div v-if="includeCautionFee" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-white/10">
@@ -910,28 +910,28 @@ const submitBooking = async () => {
                             v-if="hasPaystack"
                             type="button"
                             @click="paymentOption = 'paystack'"
-                            :class="paymentOption === 'paystack' ? 'border-[#d10e1e] bg-[#b3000f]/15 text-white' : 'border-white/10 bg-[#1a1726] text-[#cbc8dc]'"
+                            :class="paymentOption === 'paystack' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-[#1a1726] text-[#cbc8dc]'"
                             class="p-3 rounded-xl border font-bold text-center transition"
                         >
-                            💳 Pay via Paystack
+                            ðŸ’³ Pay via Paystack
                         </button>
                         <button
                             v-if="hasFlutterwave"
                             type="button"
                             @click="paymentOption = 'flutterwave'"
-                            :class="paymentOption === 'flutterwave' ? 'border-[#d10e1e] bg-[#b3000f]/15 text-white' : 'border-white/10 bg-[#1a1726] text-[#cbc8dc]'"
+                            :class="paymentOption === 'flutterwave' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-[#1a1726] text-[#cbc8dc]'"
                             class="p-3 rounded-xl border font-bold text-center transition"
                         >
-                            ⚡ Pay via Flutterwave
+                            âš¡ Pay via Flutterwave
                         </button>
                         <button
                             v-if="hasPayAtReception"
                             type="button"
                             @click="paymentOption = 'pay_at_hotel'"
-                            :class="paymentOption === 'pay_at_hotel' ? 'border-[#d10e1e] bg-[#b3000f]/15 text-white' : 'border-white/10 bg-[#1a1726] text-[#cbc8dc]'"
+                            :class="paymentOption === 'pay_at_hotel' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-[#1a1726] text-[#cbc8dc]'"
                             class="p-3 rounded-xl border font-bold text-center transition cursor-pointer"
                         >
-                            🏨 Pay at Reception
+                            ðŸ¨ Pay at Reception
                         </button>
                     </div>
                     <div
@@ -979,7 +979,7 @@ const submitBooking = async () => {
                     </div>
                     <div class="flex justify-between text-base font-black pt-2 border-t border-white/10">
                         <span>Total</span>
-                        <span class="font-mono text-[#ff4d5a]">{{ formatNaira(grandTotal) }}</span>
+                        <span class="font-mono text-primary">{{ formatNaira(grandTotal) }}</span>
                     </div>
                 </div>
             </form>
@@ -1036,8 +1036,8 @@ const submitBooking = async () => {
                             : (availableCount === 0
                                 ? 'Sold Out'
                                 : (paymentOption === 'pay_at_hotel'
-                                    ? `Confirm · ${formatNaira(grandTotal)}`
-                                    : `Reserve & Pay · ${formatNaira(grandTotal)}`))
+                                    ? `Confirm Â· ${formatNaira(grandTotal)}`
+                                    : `Reserve & Pay Â· ${formatNaira(grandTotal)}`))
                     }}
                 </button>
             </div>

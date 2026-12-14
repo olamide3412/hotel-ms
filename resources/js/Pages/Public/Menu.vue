@@ -87,7 +87,7 @@ const addDetailToCart = () => {
     for (let i = 0; i < detailQty.value; i++) {
         addItem({ ...detailItem.value, notes: detailNote.value });
     }
-    toast.success(`Added ${detailQty.value}× ${detailItem.value.name} to cart.`);
+    toast.success(`Added ${detailQty.value}Ã— ${detailItem.value.name} to cart.`);
     detailItem.value = null;
 };
 
@@ -163,7 +163,7 @@ const addToCart = (item) => {
 </script>
 
 <template>
-    <Head :title="`Menu & Services — ${hotel.name}`" />
+    <Head :title="`Menu & Services â€” ${hotel.name}`" />
 
     <PublicLayout
         :hotel="hotel"
@@ -192,7 +192,7 @@ const addToCart = (item) => {
                                 type="text"
                                 placeholder="Search menu items..."
                                 :class="isDark ? 'bg-[#13111c] border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900'"
-                                class="w-full pl-9 pr-4 py-2.5 rounded-full border text-xs focus:outline-none focus:ring-2 focus:ring-[#b3000f]"
+                                class="w-full pl-9 pr-4 py-2.5 rounded-full border text-xs focus:outline-none focus:ring-2 focus:ring-primary"
                             />
                         </div>
                         <button
@@ -200,10 +200,10 @@ const addToCart = (item) => {
                             type="button"
                             @click="showQrScanner = true"
                             :class="isDark ? 'bg-[#1a1726] border-white/10 text-white' : 'bg-white border-slate-200 text-slate-800'"
-                            class="px-3.5 py-2.5 rounded-full border text-xs font-bold flex items-center gap-1.5 hover:border-[#b3000f] transition shrink-0"
+                            class="px-3.5 py-2.5 rounded-full border text-xs font-bold flex items-center gap-1.5 hover:border-primary transition shrink-0"
                             title="Scan QR / Barcode"
                         >
-                            <i class="fa-solid fa-qrcode text-[#d10e1e]"></i>
+                            <i class="fa-solid fa-qrcode text-primary"></i>
                             <span class="hidden sm:inline">Scan</span>
                         </button>
                     </div>
@@ -214,7 +214,7 @@ const addToCart = (item) => {
                     <button
                         type="button"
                         @click="selectedOutletId = null; selectedCategoryId = null"
-                        :class="!selectedOutletId && !selectedCategoryId ? 'bg-[#b3000f] text-white' : (isDark ? 'bg-[#1a1726] text-[#cbc8dc]' : 'bg-white border border-slate-200 text-slate-700')"
+                        :class="!selectedOutletId && !selectedCategoryId ? 'bg-primary text-white' : (isDark ? 'bg-[#1a1726] text-[#cbc8dc]' : 'bg-white border border-slate-200 text-slate-700')"
                         class="px-4 py-2 rounded-full whitespace-nowrap transition"
                     >
                         All
@@ -224,7 +224,7 @@ const addToCart = (item) => {
                         :key="o.id"
                         type="button"
                         @click="selectedOutletId = o.id; selectedCategoryId = null"
-                        :class="selectedOutletId === o.id ? 'bg-[#b3000f] text-white' : (isDark ? 'bg-[#1a1726] text-[#cbc8dc]' : 'bg-white border border-slate-200 text-slate-700')"
+                        :class="selectedOutletId === o.id ? 'bg-primary text-white' : (isDark ? 'bg-[#1a1726] text-[#cbc8dc]' : 'bg-white border border-slate-200 text-slate-700')"
                         class="px-4 py-2 rounded-full whitespace-nowrap transition"
                     >
                         {{ o.name }}
@@ -256,7 +256,7 @@ const addToCart = (item) => {
                 <!-- Grouped Product Grid with Photos & Details -->
                 <div v-for="cat in filteredCategories" :key="cat.id" class="space-y-4">
                     <div class="flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-[#d10e1e]"></span>
+                        <span class="w-2 h-2 rounded-full bg-primary"></span>
                         <h2 class="text-xs font-black uppercase tracking-[0.2em]">{{ cat.name }}</h2>
                         <span class="text-[11px] opacity-50">({{ cat.outlet_name }})</span>
                     </div>
@@ -295,7 +295,7 @@ const addToCart = (item) => {
                             <div class="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
                                 <div>
                                     <h3 class="text-xs sm:text-sm font-extrabold leading-snug line-clamp-2">{{ item.name }}</h3>
-                                    <div class="text-sm font-black font-mono text-[#e11d2e] mt-1">{{ formatNaira(item.price) }}</div>
+                                    <div class="text-sm font-black font-mono text-primary mt-1">{{ formatNaira(item.price) }}</div>
                                 </div>
 
                                 <div class="flex items-center gap-1.5 pt-1">
@@ -311,7 +311,7 @@ const addToCart = (item) => {
                                         type="button"
                                         :disabled="!item.is_available"
                                         @click="addToCart(item)"
-                                        class="px-3 py-1.5 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white text-[11px] font-bold transition disabled:opacity-35"
+                                        class="px-3 py-1.5 rounded-full bg-primary hover:bg-primary-dark text-white text-[11px] font-bold transition disabled:opacity-35"
                                     >
                                         +
                                     </button>
@@ -362,7 +362,7 @@ const addToCart = (item) => {
                             <div class="p-3.5 space-y-2">
                                 <div class="font-extrabold text-xs truncate">{{ rt.name }}</div>
                                 <div class="flex items-center justify-between">
-                                    <span class="font-mono font-black text-sm text-[#e11d2e]">{{ formatNaira(rt.base_rate) }}<span class="text-[10px] opacity-60 font-normal">/night</span></span>
+                                    <span class="font-mono font-black text-sm text-primary">{{ formatNaira(rt.base_rate) }}<span class="text-[10px] opacity-60 font-normal">/night</span></span>
                                     <button
                                         type="button"
                                         @click="openBookingForRoom(rt.id)"
@@ -398,7 +398,7 @@ const addToCart = (item) => {
                     <i class="fa-solid fa-bed"></i>
                     <span class="hidden sm:inline">Book Room</span>
                 </button>
-                <button type="button" @click="showCartDrawer = true" class="relative w-10 h-10 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] flex items-center justify-center text-sm cursor-pointer" title="Open Cart">
+                <button type="button" @click="showCartDrawer = true" class="relative w-10 h-10 rounded-full bg-primary hover:bg-primary-dark flex items-center justify-center text-sm cursor-pointer" title="Open Cart">
                     <i class="fa-solid fa-bag-shopping"></i>
                     <span v-if="itemCount > 0" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black flex items-center justify-center">
                         {{ itemCount }}
@@ -424,7 +424,7 @@ const addToCart = (item) => {
             <div class="p-6 space-y-4 text-xs">
                 <div>
                     <h3 class="text-lg font-black">{{ detailItem.name }}</h3>
-                    <div class="text-lg font-black font-mono text-[#ff4d5a] mt-0.5">{{ formatNaira(detailItem.price) }}</div>
+                    <div class="text-lg font-black font-mono text-primary mt-0.5">{{ formatNaira(detailItem.price) }}</div>
                     <p class="text-[#cbc8dc] mt-2 leading-relaxed">{{ detailItem.description || 'Prepared fresh by our culinary team.' }}</p>
                 </div>
                 <input v-model="detailNote" type="text" placeholder="Optional prep note (e.g. No pepper, extra plantain)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
@@ -438,9 +438,9 @@ const addToCart = (item) => {
                         type="button"
                         :disabled="!detailItem.is_available"
                         @click="addDetailToCart"
-                        class="flex-1 py-2.5 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white font-black transition disabled:opacity-40"
+                        class="flex-1 py-2.5 rounded-full bg-primary hover:bg-primary-dark text-white font-black transition disabled:opacity-40"
                     >
-                        {{ detailItem.is_available ? `Add · ${formatNaira(Number(detailItem.price) * detailQty)}` : 'Sold Out' }}
+                        {{ detailItem.is_available ? `Add Â· ${formatNaira(Number(detailItem.price) * detailQty)}` : 'Sold Out' }}
                     </button>
                 </div>
             </div>
@@ -461,7 +461,7 @@ const addToCart = (item) => {
                 <input v-model="attendantLocation" type="text" required placeholder="Your Room # or Table # (e.g. Room 204 or Table T-3) *" class="w-full px-3.5 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
                 <input v-model="attendantName" type="text" placeholder="Your Name (optional)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
                 <input v-model="attendantNote" type="text" placeholder="How can we help? (e.g. Need ice, bill please, extra towels)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
-                <button type="submit" :disabled="callingAttendant" class="w-full py-3 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white font-black uppercase tracking-wider transition">
+                <button type="submit" :disabled="callingAttendant" class="w-full py-3 rounded-full bg-primary hover:bg-primary-dark text-white font-black uppercase tracking-wider transition">
                     {{ callingAttendant ? 'Notifying Staff...' : 'Send Request Now' }}
                 </button>
             </form>

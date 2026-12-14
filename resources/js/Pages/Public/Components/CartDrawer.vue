@@ -46,7 +46,7 @@ const placeOrder = async () => {
             <div class="p-5 border-b border-white/10 flex items-center justify-between">
                 <div>
                     <h3 class="text-base font-black">Your Order Cart</h3>
-                    <p class="text-[11px] text-[#9893ad]">Room Service &amp; Dining Orders — {{ hotel.name }}</p>
+                    <p class="text-[11px] text-[#9893ad]">Room Service &amp; Dining Orders â€” {{ hotel.name }}</p>
                 </div>
                 <button type="button" @click="emit('close')" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center">
                     <i class="fa-solid fa-xmark"></i>
@@ -59,8 +59,8 @@ const placeOrder = async () => {
                 </div>
                 <h4 class="text-xl font-black">Order #{{ orderConfirmation.order_number }} Sent!</h4>
                 <p class="text-xs text-[#cbc8dc]">{{ orderConfirmation.message }}</p>
-                <p class="font-mono font-black text-lg text-[#ff4d5a]">{{ formatNaira(orderConfirmation.total) }}</p>
-                <button type="button" @click="orderConfirmation = null; emit('close')" class="px-6 py-2.5 rounded-full bg-[#b3000f] text-white font-bold text-xs">
+                <p class="font-mono font-black text-lg text-primary">{{ formatNaira(orderConfirmation.total) }}</p>
+                <button type="button" @click="orderConfirmation = null; emit('close')" class="px-6 py-2.5 rounded-full bg-primary text-white font-bold text-xs">
                     Close
                 </button>
             </div>
@@ -70,7 +70,7 @@ const placeOrder = async () => {
                     <div v-for="item in cartItems" :key="item.id" class="p-3.5 rounded-2xl bg-[#1a1726] border border-white/10 flex items-center justify-between gap-3">
                         <div class="min-w-0">
                             <div class="font-bold text-white truncate">{{ item.name }}</div>
-                            <div class="font-mono text-[#ff4d5a] text-[11px]">{{ formatNaira(item.price) }}</div>
+                            <div class="font-mono text-primary text-[11px]">{{ formatNaira(item.price) }}</div>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
                             <button type="button" @click="updateQty(item.id, -1)" class="w-7 h-7 rounded-lg bg-white/10 font-bold">-</button>
@@ -97,10 +97,10 @@ const placeOrder = async () => {
                     </div>
                     <div class="flex items-center justify-between text-sm font-black pt-1">
                         <span>Total to Pay</span>
-                        <span class="font-mono text-[#ff4d5a]">{{ formatNaira(subtotal) }}</span>
+                        <span class="font-mono text-primary">{{ formatNaira(subtotal) }}</span>
                     </div>
-                    <button type="submit" :disabled="submitting" class="w-full py-3 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white font-black uppercase tracking-wider transition disabled:opacity-50">
-                        {{ submitting ? 'Sending Order...' : `Place Order · ${formatNaira(subtotal)}` }}
+                    <button type="submit" :disabled="submitting" class="w-full py-3 rounded-full bg-primary hover:bg-primary-dark text-white font-black uppercase tracking-wider transition disabled:opacity-50">
+                        {{ submitting ? 'Sending Order...' : `Place Order Â· ${formatNaira(subtotal)}` }}
                     </button>
                 </form>
             </template>

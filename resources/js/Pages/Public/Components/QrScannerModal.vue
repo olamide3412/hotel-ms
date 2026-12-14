@@ -40,7 +40,7 @@ onMounted(async () => {
             };
             rafId = requestAnimationFrame(scanLoop);
         } else {
-            statusText.value = 'Camera active (browser auto-scan unsupported — type code below).';
+            statusText.value = 'Camera active (browser auto-scan unsupported â€” type code below).';
         }
     } catch {
         statusText.value = 'Camera permission denied. Enter a code or search term below.';
@@ -63,7 +63,7 @@ const submitManual = () => {
         <div class="bg-[#13111c] text-[#ecebf6] border border-white/10 rounded-3xl shadow-2xl max-w-md w-full p-5 space-y-4">
             <div class="flex items-center justify-between pb-2 border-b border-white/10">
                 <h3 class="text-sm font-black flex items-center gap-2">
-                    <i class="fa-solid fa-qrcode text-[#d10e1e]"></i>
+                    <i class="fa-solid fa-qrcode text-primary"></i>
                     <span>Scan QR / Barcode</span>
                 </h3>
                 <button type="button" @click="emit('close')" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center">
@@ -73,14 +73,14 @@ const submitManual = () => {
 
             <div class="relative rounded-2xl overflow-hidden bg-black h-56 flex items-center justify-center">
                 <video ref="videoRef" playsinline muted class="w-full h-full object-cover"></video>
-                <div class="absolute inset-6 border-2 border-[#d10e1e]/70 rounded-xl pointer-events-none"></div>
+                <div class="absolute inset-6 border-2 border-primary/70 rounded-xl pointer-events-none"></div>
             </div>
 
             <p class="text-[11px] text-center opacity-70">{{ statusText }}</p>
 
             <form @submit.prevent="submitManual" class="flex gap-2 text-xs">
                 <input v-model="manualCode" type="text" placeholder="Or enter item / QR code..." class="flex-1 px-3 py-2 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
-                <button type="submit" class="px-4 py-2 rounded-xl bg-[#b3000f] text-white font-bold">Go</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-primary text-white font-bold">Go</button>
             </form>
         </div>
     </div>

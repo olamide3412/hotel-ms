@@ -255,7 +255,7 @@ const shareStorefront = () => {
 </script>
 
 <template>
-    <Head :title="`${hotel.name} — Book Rooms, Dining & Services`" />
+    <Head :title="`${hotel.name} â€” Book Rooms, Dining & Services`" />
 
     <PublicLayout
         :hotel="hotel"
@@ -297,7 +297,7 @@ const shareStorefront = () => {
                         </template>
                         <template v-else>
                             <div :class="`bg-gradient-to-br ${defaultCovers[currentSlide % defaultCovers.length].gradient}`" class="w-full h-full flex flex-col items-center justify-center text-center px-6 text-white">
-                                <span class="text-[11px] font-bold uppercase tracking-[0.25em] text-[#ff4d5a] mb-2">Welcome to {{ hotel.name }}</span>
+                                <span class="text-[11px] font-bold uppercase tracking-[0.25em] text-primary mb-2">Welcome to {{ hotel.name }}</span>
                                 <h2 class="text-3xl sm:text-5xl font-serif italic font-bold tracking-tight">
                                     {{ defaultCovers[currentSlide % defaultCovers.length].headline }}
                                 </h2>
@@ -314,7 +314,7 @@ const shareStorefront = () => {
                                 :key="idx"
                                 type="button"
                                 @click="currentSlide = idx - 1"
-                                :class="currentSlide === idx - 1 ? 'w-6 bg-[#d10e1e]' : 'w-2 bg-white/40'"
+                                :class="currentSlide === idx - 1 ? 'w-6 bg-primary' : 'w-2 bg-white/40'"
                                 class="h-2 rounded-full transition-all"
                             />
                         </div>
@@ -329,19 +329,19 @@ const shareStorefront = () => {
                                     :class="isDark ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200'"
                                     class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border"
                                 >
-                                    Best Rate Guarantee · Instant Booking
+                                    Best Rate Guarantee Â· Instant Booking
                                 </span>
                             </div>
 
                             <div class="flex flex-wrap items-center gap-2 text-xs opacity-80">
-                                <i class="fa-solid fa-location-dot text-[#d10e1e]"></i>
+                                <i class="fa-solid fa-location-dot text-primary"></i>
                                 <span>{{ hotel.address }}</span>
-                                <a :href="mapsUrl" target="_blank" :class="isDark ? 'bg-[#1a1726] border-white/10 hover:border-[#b3000f]' : 'bg-slate-100 border-slate-200'" class="px-2.5 py-1 rounded-full border text-[11px] font-bold transition">
+                                <a :href="mapsUrl" target="_blank" :class="isDark ? 'bg-[#1a1726] border-white/10 hover:border-primary' : 'bg-slate-100 border-slate-200'" class="px-2.5 py-1 rounded-full border text-[11px] font-bold transition">
                                     Directions
                                 </a>
                             </div>
 
-                            <p class="border-l-2 border-[#b3000f] pl-3 italic font-serif text-sm sm:text-base opacity-85">
+                            <p class="border-l-2 border-primary pl-3 italic font-serif text-sm sm:text-base opacity-85">
                                 {{ hotel.tagline }}
                             </p>
                         </div>
@@ -351,7 +351,7 @@ const shareStorefront = () => {
                                 <Link
                                     v-if="canOrderMenu"
                                     :href="route('storefront.branch.menu', hotel.slug)"
-                                    class="flex-1 sm:flex-none text-center px-4 sm:px-5 py-2.5 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white text-xs font-extrabold shadow-md transition whitespace-nowrap"
+                                    class="flex-1 sm:flex-none text-center px-4 sm:px-5 py-2.5 rounded-full bg-primary hover:bg-primary-dark text-white text-xs font-extrabold shadow-md transition whitespace-nowrap"
                                 >
                                     View Menu
                                 </Link>
@@ -364,13 +364,13 @@ const shareStorefront = () => {
                                     Book A Room
                                 </button>
                                 <div class="flex items-center gap-1.5">
-                                    <a :href="`tel:${hotel.phone}`" :class="isDark ? 'bg-[#1a1726] border-white/10' : 'bg-slate-100 border-slate-200'" class="w-9 h-9 rounded-full border flex items-center justify-center hover:text-[#d10e1e] transition shrink-0" title="Call">
+                                    <a :href="`tel:${hotel.phone}`" :class="isDark ? 'bg-[#1a1726] border-white/10' : 'bg-slate-100 border-slate-200'" class="w-9 h-9 rounded-full border flex items-center justify-center hover:text-primary transition shrink-0" title="Call">
                                         <i class="fa-solid fa-phone text-xs"></i>
                                     </a>
                                     <a v-if="whatsappNumber" :href="`https://wa.me/${whatsappNumber}`" target="_blank" :class="isDark ? 'bg-[#1a1726] border-white/10' : 'bg-slate-100 border-slate-200'" class="w-9 h-9 rounded-full border flex items-center justify-center hover:text-emerald-400 transition shrink-0" title="WhatsApp">
                                         <i class="fa-brands fa-whatsapp text-sm"></i>
                                     </a>
-                                    <button type="button" @click="shareStorefront" :class="isDark ? 'bg-[#1a1726] border-white/10' : 'bg-slate-100 border-slate-200'" class="w-9 h-9 rounded-full border flex items-center justify-center hover:text-[#d10e1e] transition shrink-0 cursor-pointer" title="Share">
+                                    <button type="button" @click="shareStorefront" :class="isDark ? 'bg-[#1a1726] border-white/10' : 'bg-slate-100 border-slate-200'" class="w-9 h-9 rounded-full border flex items-center justify-center hover:text-primary transition shrink-0 cursor-pointer" title="Share">
                                         <i class="fa-solid fa-share-nodes text-xs"></i>
                                     </button>
                                 </div>
@@ -385,9 +385,9 @@ const shareStorefront = () => {
                                         type="text"
                                         placeholder="Search dishes, drinks, or hotel services..."
                                         :class="isDark ? 'bg-[#0b0a12] border-white/10 text-white placeholder-white/40' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'"
-                                        class="w-full pl-9 pr-16 py-2.5 rounded-full border text-xs focus:outline-none focus:ring-2 focus:ring-[#b3000f]"
+                                        class="w-full pl-9 pr-16 py-2.5 rounded-full border text-xs focus:outline-none focus:ring-2 focus:ring-primary"
                                     />
-                                    <button type="submit" class="absolute right-1.5 top-1.5 px-3 py-1 rounded-full bg-[#b3000f] text-white text-[11px] font-bold">
+                                    <button type="submit" class="absolute right-1.5 top-1.5 px-3 py-1 rounded-full bg-primary text-white text-[11px] font-bold">
                                         Go
                                     </button>
                                 </div>
@@ -396,10 +396,10 @@ const shareStorefront = () => {
                                     type="button"
                                     @click="showQrScanner = true"
                                     :class="isDark ? 'bg-[#1a1726] border-white/10 text-white' : 'bg-slate-100 border-slate-200 text-slate-800'"
-                                    class="px-3.5 py-2.5 rounded-full border text-xs font-bold flex items-center gap-1.5 hover:border-[#b3000f] transition shrink-0"
+                                    class="px-3.5 py-2.5 rounded-full border text-xs font-bold flex items-center gap-1.5 hover:border-primary transition shrink-0"
                                     title="Scan QR / Barcode"
                                 >
-                                    <i class="fa-solid fa-qrcode text-[#d10e1e]"></i>
+                                    <i class="fa-solid fa-qrcode text-primary"></i>
                                     <span>Scan</span>
                                 </button>
                             </form>
@@ -456,7 +456,7 @@ const shareStorefront = () => {
                                 type="button"
                                 @click="checkDatesAvailability"
                                 :disabled="checkingAvailability"
-                                class="w-full sm:w-auto px-4 py-2 sm:py-1.5 rounded-xl bg-[#b3000f] hover:bg-[#d10e1e] text-white font-bold transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                                class="w-full sm:w-auto px-4 py-2 sm:py-1.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
                             >
                                 {{ checkingAvailability ? 'Checking...' : 'Check Availability' }}
                             </button>
@@ -468,7 +468,7 @@ const shareStorefront = () => {
                         <div
                             v-for="rt in filteredRoomTypes"
                             :key="rt.id"
-                            :class="isDark ? 'bg-[#13111c] border-white/10 hover:border-[#b3000f]/60' : 'bg-white border-slate-200 hover:border-[#b3000f] shadow-sm'"
+                            :class="isDark ? 'bg-[#13111c] border-white/10 hover:border-primary/60' : 'bg-white border-slate-200 hover:border-primary shadow-sm'"
                             class="rounded-3xl border overflow-hidden flex flex-col justify-between transition group"
                         >
                             <!-- In-Card Swipeable Photo Carousel -->
@@ -501,7 +501,7 @@ const shareStorefront = () => {
                                         v-if="rt.images?.length > 1"
                                         type="button"
                                         @click.stop="nextRoomSlide(rt.id, rt.images.length)"
-                                        class="absolute bottom-3 right-3 w-7 h-7 rounded-full bg-black/60 text-white text-xs flex items-center justify-center hover:bg-[#b3000f] transition"
+                                        class="absolute bottom-3 right-3 w-7 h-7 rounded-full bg-black/60 text-white text-xs flex items-center justify-center hover:bg-primary transition"
                                     >
                                         <i class="fa-solid fa-chevron-right"></i>
                                     </button>
@@ -530,14 +530,14 @@ const shareStorefront = () => {
 
                             <div class="px-5 pb-5 pt-2 space-y-3">
                                 <div class="flex items-baseline justify-between">
-                                    <span class="text-xl font-black text-[#e11d2e]">{{ formatNaira(rt.base_rate) }}</span>
+                                    <span class="text-xl font-black text-primary">{{ formatNaira(rt.base_rate) }}</span>
                                     <span class="text-[11px] opacity-50 font-semibold">/ night</span>
                                 </div>
                                 <button
                                     type="button"
                                     :disabled="availabilityMap && availabilityMap[rt.id] === 0"
                                     @click="openBookingForRoom(rt.id)"
-                                    :class="isDark ? 'bg-[#1a1726] hover:bg-[#b3000f] border-white/10 text-white' : 'bg-slate-900 hover:bg-[#b3000f] text-white border-slate-900'"
+                                    :class="isDark ? 'bg-[#1a1726] hover:bg-primary border-white/10 text-white' : 'bg-slate-900 hover:bg-primary text-white border-slate-900'"
                                     class="w-full py-2.5 rounded-full border text-xs font-extrabold transition disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                     {{ availabilityMap && availabilityMap[rt.id] === 0 ? 'Sold Out for Dates' : 'Book This Room' }}
@@ -647,11 +647,11 @@ const shareStorefront = () => {
                                 <h3 class="text-xs sm:text-sm font-extrabold mt-0.5 leading-snug line-clamp-2">{{ item.name }}</h3>
                             </div>
                             <div class="flex items-center justify-between gap-1 pt-2">
-                                <span class="text-xs sm:text-sm font-black text-[#e11d2e] font-mono truncate">{{ formatNaira(item.price) }}</span>
+                                <span class="text-xs sm:text-sm font-black text-primary font-mono truncate">{{ formatNaira(item.price) }}</span>
                                 <button
                                     type="button"
                                     @click="quickAddProduct(item)"
-                                    class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white flex items-center justify-center text-xs shadow transition shrink-0 cursor-pointer"
+                                    class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-primary hover:bg-primary-dark text-white flex items-center justify-center text-xs shadow transition shrink-0 cursor-pointer"
                                     title="Add to cart"
                                 >
                                     <i class="fa-solid fa-plus"></i>

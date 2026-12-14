@@ -40,7 +40,7 @@ const lookup = async () => {
 
             <form @submit.prevent="lookup" class="flex gap-2 text-xs">
                 <input v-model="email" type="email" required placeholder="Enter your email address..." class="flex-1 px-4 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
-                <button type="submit" :disabled="loading" class="px-5 py-2.5 rounded-xl bg-[#b3000f] hover:bg-[#d10e1e] text-white font-bold">
+                <button type="submit" :disabled="loading" class="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold">
                     {{ loading ? '...' : 'Search' }}
                 </button>
             </form>
@@ -49,8 +49,8 @@ const lookup = async () => {
                 <div v-for="r in receipts" :key="r.invoice_number" class="p-3.5 rounded-2xl bg-[#1a1726] border border-white/10 flex items-center justify-between gap-3">
                     <div>
                         <div class="font-mono font-bold text-white">{{ r.invoice_number }}</div>
-                        <div class="text-[11px] opacity-60">{{ r.room_type }} · {{ r.issued_at }}</div>
-                        <div class="font-mono font-bold text-[#ff4d5a] mt-0.5">{{ formatNaira(r.total) }}</div>
+                        <div class="text-[11px] opacity-60">{{ r.room_type }} Â· {{ r.issued_at }}</div>
+                        <div class="font-mono font-bold text-primary mt-0.5">{{ formatNaira(r.total) }}</div>
                     </div>
                     <a :href="r.pdf_url" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold shrink-0">
                         PDF
