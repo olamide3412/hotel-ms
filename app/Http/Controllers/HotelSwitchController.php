@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Hotel;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 
 class HotelSwitchController extends Controller
 {
@@ -26,6 +27,13 @@ class HotelSwitchController extends Controller
             log_new("Switched active property to {$hotel->name}");
         }
 
-        return back()->with('message', "Active property switched to {$hotel->name}.");
+        $request->session()->flash('message', "Active property switched to {$hotel->name}.");
+
+        // Trigger a full browser page refresh for Inertia requests so all branch-scoped data & state reload cleanly
+        if ($request->header('X-Inertia')) {
+            return Inertia::location(url()->previous() ?: route('dashboard'));
+        }
+
+        return back();
     }
 }

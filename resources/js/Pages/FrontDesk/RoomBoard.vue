@@ -4,6 +4,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { useToast } from 'vue-toastification';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { formatNaira } from '@/Utils/naira';
+import { formatDate } from '@/Utils/date';
 import { usePermissions } from '@/Composables/usePermissions';
 
 defineOptions({ layout: AdminLayout });
@@ -393,7 +394,7 @@ const hasOwnRoomPhoto = (room) => Array.isArray(room?.images) && room.images.len
                                 👤 {{ currentReservation(room).guest?.full_name }}
                             </div>
                             <div class="text-[10px] mt-0.5" :class="room.is_overdue_checkout ? 'text-rose-500 font-bold' : 'text-gray-400'">
-                                Departs: {{ currentReservation(room).departure_date }}
+                                Departs: {{ formatDate(currentReservation(room).departure_date) }}
                             </div>
                         </div>
 

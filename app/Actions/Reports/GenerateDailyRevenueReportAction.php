@@ -11,17 +11,22 @@ use Carbon\Carbon;
 
 class GenerateDailyRevenueReportAction
 {
-    public function execute(Hotel $hotel, string $date): array
+    public function execute(Hotel $hotel, string $date, ?int $staffId = null): array
     {
         $startOfDay = Carbon::parse($date)->startOfDay();
         $endOfDay = Carbon::parse($date)->endOfDay();
 
-        // 1. Fetch Folio Items for the day
-        $folioItems = FolioItem::whereHas('folio', fn ($q) => $q->where('hotel_id', $hotel->id))
+        // 1. Fetch Folio Items for the day (optionally filtered by posting staff)
+        $folioItemsQuery = FolioItem::whereHas('folio', fn ($q) => $q->where('hotel_id', $hotel->id))
             ->whereBetween('created_at', [$startOfDay, $endOfDay])
             ->where('is_void', false)
-            ->with(['folio.reservation.guest', 'folio.reservation.room'])
-            ->get();
+            ->with(['folio.reservation.guest', 'folio.reservation.room', 'postedBy']);
+
+        if ($staffId) {
+            $folioItemsQuery->where('posted_by', $staffId);
+        }
+
+        $folioItems = $folioItemsQuery->get();
 
         // Group by revenue streams
         $roomCharges = number_format((float) $folioItems->where('source_type', FolioItemSourceEnum::RoomCharge)->sum('amount'), 2, '.', '');
@@ -39,16 +44,39 @@ class GenerateDailyRevenueReportAction
         );
         $totalRevenueBilled = number_format((float) $totalRevenueBilled, 2, '.', '');
 
-        // 2. Fetch Payments for the day
-        $payments = Payment::where('hotel_id', $hotel->id)
+        // 2. Fetch Payments for the day (optionally filtered by receiving staff/cashier)
+        $paymentsQuery = Payment::where('hotel_id', $hotel->id)
             ->where(function ($q) use ($startOfDay, $endOfDay) {
                 $q->whereBetween('received_at', [$startOfDay, $endOfDay])
                   ->orWhere(function ($sub) use ($startOfDay, $endOfDay) {
                       $sub->whereNull('received_at')->whereBetween('created_at', [$startOfDay, $endOfDay]);
                   });
             })
-            ->with(['folio.reservation.guest', 'receivedBy'])
-            ->get();
+            ->with(['folio.reservation.guest', 'receivedBy']);
+
+        if ($staffId) {
+            $paymentsQuery->where('received_by', $staffId);
+        }
+
+        $payments = $paymentsQuery->get();
+
+        // Group collections by staff member for admin accountability
+        $paymentsByStaff = $payments
+            ->groupBy(fn ($p) => $p->received_by ?: 0)
+            ->map(function ($group, $uid) {
+                $first = $group->first();
+                $total = number_format((float) $group->sum('amount'), 2, '.', '');
+
+                return [
+                    'staff_id' => $uid ? (int) $uid : null,
+                    'name' => $first->receivedBy?->name ?: 'Online / System',
+                    'count' => $group->count(),
+                    'total' => $total,
+                ];
+            })
+            ->sortByDesc(fn ($row) => (float) $row['total'])
+            ->values()
+            ->all();
 
         $paymentsByMethod = [];
         foreach (PaymentMethodEnum::cases() as $method) {
@@ -92,6 +120,7 @@ class GenerateDailyRevenueReportAction
                 'discount_kobo' => (int) round(((float) $discount) * 100),
             ],
             'payments_by_method' => $paymentsByMethod,
+            'payments_by_staff' => $paymentsByStaff,
             'recent_transactions' => $folioItems->take(20)->values(),
             'recent_payments' => $payments->take(20)->values(),
         ];

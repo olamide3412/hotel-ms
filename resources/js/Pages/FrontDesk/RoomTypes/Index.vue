@@ -5,8 +5,12 @@ import { useToast } from 'vue-toastification';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { formatNaira } from '@/Utils/naira';
 import { optimizeImageFile, formatBytes, MAX_IMAGE_BYTES } from '@/Utils/imageOptimizer';
+import { usePermissions } from '@/Composables/usePermissions';
 
 defineOptions({ layout: AdminLayout });
+
+const { can } = usePermissions();
+const canManageRoomTypes = computed(() => can('room_types.manage'));
 
 const props = defineProps({
     roomTypes: {
@@ -190,26 +194,35 @@ const removeExistingImage = (imgPath) => {
     }
 };
 
-const openCreateModal = () => {
+const closeModal = () => {
+    isModalOpen.value = false;
     isEditMode.value = false;
     editingTypeId.value = null;
+    amenityInput.value = '';
     existingImages.value = [];
     clearPendingPhotos();
+    form.transform((data) => ({ ...data }));
     form.reset();
+    form.clearErrors();
+};
+
+const openCreateModal = () => {
+    closeModal();
     form.base_rate = 35000;
     form.max_occupancy = 2;
     form.amenities = ['Air Conditioning', 'High-Speed Wi-Fi', 'Smart TV'];
     form.photos = [];
     form.removed_images = [];
-    form.clearErrors();
     isModalOpen.value = true;
 };
 
 const openEditModal = (type) => {
     isEditMode.value = true;
     editingTypeId.value = type.id;
+    amenityInput.value = '';
     existingImages.value = Array.isArray(type.images) ? [...type.images] : [];
     clearPendingPhotos();
+    form.transform((data) => ({ ...data }));
     form.name = type.name;
     form.description = type.description || '';
     form.base_rate = Number(type.base_rate ?? 0);
@@ -247,20 +260,18 @@ const submitRoomTypeForm = () => {
                 forceFormData: true,
                 preserveScroll: true,
                 onSuccess: () => {
-                    isModalOpen.value = false;
-                    clearPendingPhotos();
+                    closeModal();
                 },
             });
     } else {
-        form.post(route('frontdesk.room-types.store'), {
-            forceFormData: true,
-            preserveScroll: true,
-            onSuccess: () => {
-                isModalOpen.value = false;
-                clearPendingPhotos();
-                form.reset();
-            },
-        });
+        form.transform((data) => ({ ...data }))
+            .post(route('frontdesk.room-types.store'), {
+                forceFormData: true,
+                preserveScroll: true,
+                onSuccess: () => {
+                    closeModal();
+                },
+            });
     }
 };
 </script>
@@ -285,18 +296,26 @@ const submitRoomTypeForm = () => {
             </div>
 
             <button 
+                v-if="canManageRoomTypes"
                 @click="openCreateModal"
-                class="px-5 py-3 bg-primary hover:bg-primary-dark text-white font-bold text-xs sm:text-sm rounded-2xl shadow-md hover:shadow-lg transition flex items-center justify-center gap-2"
+                class="px-5 py-3 bg-primary hover:bg-primary-dark text-white font-bold text-xs sm:text-sm rounded-2xl shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 cursor-pointer"
             >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
                 </svg>
                 <span>Add Room Type</span>
             </button>
+            <span
+                v-else
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-500 dark:text-gray-400 self-start sm:self-center"
+            >
+                <i class="fa-solid fa-eye"></i>
+                <span>Read-Only Access</span>
+            </span>
         </div>
 
-        <!-- Room Types Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- Room Types Grid (2 per row on medium/laptop screens, 3 per row on wide xl screens) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             <div 
                 v-for="type in roomTypes" 
                 :key="type.id"
@@ -362,20 +381,27 @@ const submitRoomTypeForm = () => {
                 </div>
 
                 <!-- Rate & Action Footer -->
-                <div class="p-6 pt-5 mt-5 border-t border-gray-100 dark:border-gray-700 flex items-center justify-between">
-                    <div>
+                <div class="p-6 pt-5 mt-5 border-t border-gray-100 dark:border-gray-700 flex flex-wrap items-center justify-between gap-3">
+                    <div class="min-w-0">
                         <div class="text-[10px] uppercase font-bold text-gray-400">Nightly Rate</div>
-                        <div class="text-xl font-black text-primary dark:text-secondary-200">
+                        <div class="text-xl font-black text-primary dark:text-secondary-200 whitespace-nowrap">
                             {{ formatNaira(type.base_rate) }}
                         </div>
                     </div>
 
                     <button
+                        v-if="canManageRoomTypes"
                         @click="openEditModal(type)"
-                        class="px-4 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 text-gray-700 dark:text-gray-200 rounded-xl font-bold text-xs transition"
+                        class="px-4 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 text-gray-700 dark:text-gray-200 rounded-xl font-bold text-xs transition whitespace-nowrap shrink-0 cursor-pointer"
                     >
                         Edit Rate &amp; Photos
                     </button>
+                    <span
+                        v-else
+                        class="px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-700/60 text-gray-500 dark:text-gray-400 font-bold text-[11px] whitespace-nowrap shrink-0"
+                    >
+                        Read Only
+                    </span>
                 </div>
             </div>
         </div>
@@ -383,7 +409,7 @@ const submitRoomTypeForm = () => {
         <!-- Create / Edit Room Type Modal -->
         <div
             v-if="isModalOpen"
-            @click.self="isModalOpen = false"
+            @click.self="closeModal"
             class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs"
         >
             <div class="bg-white dark:bg-gray-800 rounded-3xl max-w-lg w-full max-h-[82vh] flex flex-col shadow-2xl border border-gray-200 dark:border-gray-700 overflow-hidden">
@@ -392,7 +418,7 @@ const submitRoomTypeForm = () => {
                     <h3 class="text-lg font-black text-gray-900 dark:text-white">
                         {{ isEditMode ? 'Edit Room Type' : 'Create Room Type' }}
                     </h3>
-                    <button type="button" @click="isModalOpen = false" class="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer">✕</button>
+                    <button type="button" @click="closeModal" class="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer">✕</button>
                 </div>
 
                 <!-- Scrollable Body -->
@@ -614,7 +640,7 @@ const submitRoomTypeForm = () => {
                 <div class="px-6 py-3.5 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/90 flex items-center justify-end gap-3 shrink-0">
                     <button 
                         type="button" 
-                        @click="isModalOpen = false"
+                        @click="closeModal"
                         class="px-4 py-2 border border-gray-200 dark:border-gray-600 text-xs font-bold rounded-xl text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition cursor-pointer"
                     >
                         Cancel

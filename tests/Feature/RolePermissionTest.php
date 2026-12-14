@@ -239,3 +239,106 @@ test('rooms.override_status permission restricts occupied and out_of_service man
         ->assertSessionHas('message');
     expect($occupiedRoom->fresh()->status->value)->toBe('available');
 });
+
+test('front desk has read-only access to room types and standard rates by default', function () {
+    $roomType = \App\Models\RoomType::create([
+        'hotel_id' => $this->hotel->id,
+        'name' => 'Deluxe Room',
+        'slug' => 'deluxe-readonly-test',
+        'base_rate' => 55000,
+        'max_occupancy' => 2,
+        'is_active' => true,
+    ]);
+
+    $frontDesk = User::factory()->create([
+        'role' => 'front desk',
+        'is_super_admin' => false,
+        'current_hotel_id' => $this->hotel->id,
+    ]);
+
+    // Front Desk CAN view Room Types & Standard Rates
+    $this->actingAs($frontDesk)
+        ->get(route('frontdesk.room-types.index'))
+        ->assertStatus(200);
+
+    // Front Desk CANNOT create a Room Type
+    $this->actingAs($frontDesk)
+        ->post(route('frontdesk.room-types.store'), [
+            'name' => 'Unauthorized Suite',
+            'base_rate' => 10000,
+            'max_occupancy' => 2,
+        ])
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('error');
+
+    expect(\App\Models\RoomType::where('name', 'Unauthorized Suite')->exists())->toBeFalse();
+
+    // Front Desk CANNOT edit an existing Room Type's rate
+    $this->actingAs($frontDesk)
+        ->put(route('frontdesk.room-types.update', $roomType), [
+            'name' => 'Deluxe Room',
+            'base_rate' => 1000,
+            'max_occupancy' => 2,
+        ])
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('error');
+
+    expect((float) $roomType->fresh()->base_rate)->toBe(55000.0);
+});
+
+test('front desk cannot void folio charges without folio.void_charges permission', function () {
+    $guest = \App\Models\Guest::create([
+        'hotel_id' => $this->hotel->id,
+        'first_name' => 'Void',
+        'last_name' => 'Test',
+        'phone' => '+2348099988877',
+    ]);
+
+    $folio = \App\Models\Folio::create([
+        'hotel_id' => $this->hotel->id,
+        'guest_id' => $guest->id,
+        'folio_number' => 'FOL-VOID-TEST',
+        'status' => 'open',
+        'opened_at' => now(),
+    ]);
+
+    $item = \App\Models\FolioItem::create([
+        'folio_id' => $folio->id,
+        'source_type' => 'misc',
+        'description' => 'Laundry Charge',
+        'quantity' => 1,
+        'unit_price' => 5000,
+        'amount' => 5000,
+        'is_void' => false,
+    ]);
+
+    $frontDesk = User::factory()->create([
+        'role' => 'front desk',
+        'is_super_admin' => false,
+        'current_hotel_id' => $this->hotel->id,
+    ]);
+
+    // Front Desk is blocked by default
+    $this->actingAs($frontDesk)
+        ->post(route('billing.folios.items.void', [$folio->id, $item->id]), [
+            'reason' => 'Trying to void without permission',
+        ])
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('error');
+
+    expect($item->fresh()->is_void)->toBeFalse();
+
+    // Grant folio.void_charges -> now succeeds
+    $frontDeskRole = Role::where('slug', 'front desk')->firstOrFail();
+    $perms = $frontDeskRole->permissions()->pluck('name')->all();
+    $perms[] = 'folio.void_charges';
+    $frontDeskRole->syncPermissions($perms);
+
+    $this->actingAs($frontDesk)
+        ->post(route('billing.folios.items.void', [$folio->id, $item->id]), [
+            'reason' => 'Authorized void',
+        ])
+        ->assertRedirect();
+
+    expect($item->fresh()->is_void)->toBeTrue();
+});

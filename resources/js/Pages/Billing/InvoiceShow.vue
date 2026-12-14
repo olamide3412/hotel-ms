@@ -1,6 +1,7 @@
 <script setup>
 import { Head, Link } from '@inertiajs/vue3';
 import { formatNaira } from '@/Utils/naira';
+import { formatDate } from '@/Utils/date';
 import { useHotelFeatures } from '@/Composables/useHotelFeatures';
 
 const props = defineProps({
@@ -112,9 +113,9 @@ const printInvoice = () => {
                         Room {{ invoice.folio.reservation.room.room_number }} ({{ invoice.folio.reservation.room_type?.name }})
                     </p>
                     <p v-if="invoice.folio?.reservation" class="text-slate-500 mt-1">
-                        Arrival: {{ invoice.folio.reservation.arrival_date }}
+                        Arrival: {{ formatDate(invoice.folio.reservation.arrival_date) }}
                         <span class="mx-1.5">•</span>
-                        Departure: {{ invoice.folio.reservation.departure_date }}
+                        Departure: {{ formatDate(invoice.folio.reservation.departure_date) }}
                     </p>
                     <p class="text-slate-500 mt-1 font-mono">
                         Folio Reference: #{{ invoice.folio?.folio_number }}

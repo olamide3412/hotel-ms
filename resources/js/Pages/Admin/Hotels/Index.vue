@@ -267,152 +267,144 @@ const switchToHotel = (hotelId) => {
             </div>
         </div>
 
-        <!-- Branches Table -->
-        <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200/80 dark:border-gray-700 shadow-xs overflow-hidden">
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-xs">
-                    <thead>
-                        <tr class="bg-gray-50 dark:bg-gray-700/40 border-b border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 font-bold uppercase tracking-wider text-[10px]">
-                            <th class="py-3.5 px-4">Branch Property</th>
-                            <th class="py-3.5 px-4">Address & Contact</th>
-                            <th class="py-3.5 px-4">Tax Configuration</th>
-                            <th class="py-3.5 px-4">Inventory & Staff</th>
-                            <th class="py-3.5 px-4">Status</th>
-                            <th class="py-3.5 px-4 text-right">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100 dark:divide-gray-700/50 text-gray-700 dark:text-gray-300">
-                        <tr
-                            v-for="h in hotels.data"
-                            :key="h.id"
-                            class="hover:bg-gray-50/70 dark:hover:bg-gray-700/30 transition"
-                            :class="{'bg-primary/5 dark:bg-primary/10': h.id === currentActiveHotelId}"
+        <!-- Branches Card Grid -->
+        <div v-if="hotels.data && hotels.data.length" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            <div
+                v-for="h in hotels.data"
+                :key="h.id"
+                class="bg-white dark:bg-gray-800 rounded-3xl border shadow-xs hover:shadow-md transition flex flex-col justify-between overflow-hidden"
+                :class="h.id === currentActiveHotelId
+                    ? 'border-primary ring-1 ring-primary/30'
+                    : 'border-gray-200/80 dark:border-gray-700'"
+            >
+                <div class="p-5 space-y-4">
+                    <!-- Top Row: Logo/Icon, Name & Status Pill -->
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-11 h-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-bold text-lg overflow-hidden shrink-0">
+                                <img v-if="h.logo_path" :src="`/storage/${h.logo_path}`" :alt="h.name" class="w-full h-full object-cover" />
+                                <span v-else>🏨</span>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="font-black text-sm text-gray-900 dark:text-white truncate">
+                                    {{ h.name }}
+                                </div>
+                                <div class="text-[11px] text-gray-400 font-mono truncate mt-0.5">
+                                    /{{ h.slug }}<span v-if="h.tax_id" class="font-sans"> · TIN: {{ h.tax_id }}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            @click="toggleStatus(h)"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition shrink-0 cursor-pointer"
+                            :class="h.is_active
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 hover:bg-emerald-100'
+                                : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400 hover:bg-gray-200'"
+                            :title="h.is_active ? 'Click to disable branch' : 'Click to enable branch'"
                         >
-                            <!-- Property Name & Slug -->
-                            <td class="py-3.5 px-4">
-                                <div class="flex items-center gap-2.5">
-                                    <div class="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">
-                                        🏨
-                                    </div>
-                                    <div>
-                                        <div class="font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
-                                            <span>{{ h.name }}</span>
-                                            <span 
-                                                v-if="h.id === currentActiveHotelId"
-                                                class="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-primary text-white tracking-wide uppercase"
-                                            >
-                                                Active Session
-                                            </span>
-                                        </div>
-                                        <div class="text-[11px] text-gray-400 font-mono mt-0.5 flex items-center gap-2">
-                                            <span>slug: {{ h.slug }}</span>
-                                            <span v-if="h.tax_id" class="text-gray-500 font-sans">• TIN: {{ h.tax_id }}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </td>
+                            <span class="w-1.5 h-1.5 rounded-full" :class="h.is_active ? 'bg-emerald-500' : 'bg-gray-400'"></span>
+                            <span>{{ h.is_active ? 'Active' : 'Disabled' }}</span>
+                        </button>
+                    </div>
 
-                            <!-- Address & Contact -->
-                            <td class="py-3.5 px-4">
-                                <div class="max-w-xs truncate font-medium text-gray-800 dark:text-gray-200" :title="h.address">
-                                    {{ h.address || 'No address specified' }}
-                                </div>
-                                <div class="text-[11px] text-gray-400 mt-0.5 flex items-center gap-2">
-                                    <span v-if="h.phone">{{ h.phone }}</span>
-                                    <span v-if="h.email">• {{ h.email }}</span>
-                                </div>
-                            </td>
+                    <div v-if="h.id === currentActiveHotelId" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-primary/10 text-primary uppercase tracking-wider">
+                        <i class="fa-solid fa-circle-check text-[10px]"></i>
+                        <span>Active Session Branch</span>
+                    </div>
 
-                            <!-- Statutory Tax Engine Matrix -->
-                            <td class="py-3.5 px-4">
-                                <div class="flex flex-wrap gap-1.5">
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/50">
-                                        VAT: {{ (h.vat_rate_bps / 100).toFixed(1) }}%
-                                    </span>
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/50">
-                                        SC: {{ (h.service_charge_rate_bps / 100).toFixed(1) }}%
-                                    </span>
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/50">
-                                        Cons: {{ (h.consumption_tax_rate_bps / 100).toFixed(1) }}%
-                                    </span>
-                                </div>
-                                <div class="text-[10px] text-gray-400 font-mono mt-1">
-                                    Prefix: {{ h.invoice_prefix || 'INV-' }} / {{ h.reservation_prefix || 'RES-' }}
-                                </div>
-                            </td>
+                    <!-- Address & Contact -->
+                    <div class="space-y-1.5 text-xs text-gray-600 dark:text-gray-300">
+                        <div class="flex items-start gap-2">
+                            <i class="fa-solid fa-location-dot text-gray-400 mt-0.5 shrink-0"></i>
+                            <span class="line-clamp-2" :title="h.address">{{ h.address || 'No address specified' }}</span>
+                        </div>
+                        <div v-if="h.phone || h.email" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500 dark:text-gray-400">
+                            <span v-if="h.phone"><i class="fa-solid fa-phone mr-1"></i>{{ h.phone }}</span>
+                            <span v-if="h.email" class="truncate"><i class="fa-solid fa-envelope mr-1"></i>{{ h.email }}</span>
+                        </div>
+                    </div>
 
-                            <!-- Counts -->
-                            <td class="py-3.5 px-4">
-                                <div class="text-gray-800 dark:text-gray-200 font-semibold">
-                                    {{ h.rooms_count ?? 0 }} Rooms <span class="text-gray-400 text-[10px]">({{ h.room_types_count ?? 0 }} Types)</span>
-                                </div>
-                                <div class="text-[11px] text-gray-400">
-                                    {{ h.users_count ?? 0 }} Assigned Staff
-                                </div>
-                            </td>
+                    <!-- Inventory & Staff Summary -->
+                    <div class="grid grid-cols-2 gap-2.5 p-3 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700/70 text-xs">
+                        <div>
+                            <div class="text-[10px] font-bold uppercase text-gray-400">Rooms</div>
+                            <div class="font-black text-gray-900 dark:text-white">
+                                {{ h.rooms_count ?? 0 }} <span class="text-[10px] font-semibold text-gray-400">({{ h.room_types_count ?? 0 }} Types)</span>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] font-bold uppercase text-gray-400">Staff Users</div>
+                            <div class="font-black text-gray-900 dark:text-white">
+                                {{ h.users_count ?? 0 }} Assigned
+                            </div>
+                        </div>
+                    </div>
 
-                            <!-- Status -->
-                            <td class="py-3.5 px-4">
-                                <button
-                                    @click="toggleStatus(h)"
-                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition"
-                                    :class="h.is_active 
-                                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 hover:bg-emerald-100' 
-                                        : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400 hover:bg-gray-200'"
-                                    :title="h.is_active ? 'Click to disable branch' : 'Click to enable branch'"
-                                >
-                                    <span class="w-1.5 h-1.5 rounded-full" :class="h.is_active ? 'bg-emerald-500' : 'bg-gray-400'"></span>
-                                    <span>{{ h.is_active ? 'Active' : 'Disabled' }}</span>
-                                </button>
-                            </td>
-
-                            <!-- Actions -->
-                            <td class="py-3.5 px-4 text-right">
-                                <div class="flex items-center justify-end gap-2">
-                                    <!-- Switch Property Context Button -->
-                                    <button
-                                        v-if="h.id !== currentActiveHotelId && h.is_active"
-                                        @click="switchToHotel(h.id)"
-                                        class="px-2.5 py-1 text-[11px] font-bold bg-primary/10 hover:bg-primary/20 text-primary rounded-lg transition flex items-center gap-1"
-                                        title="Switch active session to this branch"
-                                    >
-                                        <span>Switch</span>
-                                        <span>→</span>
-                                    </button>
-
-                                    <!-- Edit Button -->
-                                    <button
-                                        @click="openEditModal(h)"
-                                        class="p-1.5 text-gray-500 hover:text-primary dark:text-gray-400 dark:hover:text-primary rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition"
-                                        title="Edit Branch Information"
-                                    >
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                        </svg>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-
-                        <tr v-if="!hotels.data || hotels.data.length === 0">
-                            <td colspan="6" class="py-8 text-center text-gray-500 dark:text-gray-400 text-xs">
-                                No hotel branches found matching your search criteria.
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Pagination -->
-            <div v-if="hotels.links && hotels.links.length > 3" class="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between text-xs">
-                <div class="text-gray-500">
-                    Showing {{ hotels.from || 0 }} to {{ hotels.to || 0 }} of {{ hotels.total || 0 }} branches
+                    <!-- Statutory Tax Configuration -->
+                    <div class="space-y-1.5">
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Tax &amp; Billing Rates</div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/50">
+                                VAT: {{ (h.vat_rate_bps / 100).toFixed(1) }}%
+                            </span>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/50">
+                                Service: {{ (h.service_charge_rate_bps / 100).toFixed(1) }}%
+                            </span>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/50">
+                                Cons: {{ (h.consumption_tax_rate_bps / 100).toFixed(1) }}%
+                            </span>
+                        </div>
+                        <div class="text-[10px] text-gray-400 font-mono">
+                            Prefix: {{ h.invoice_prefix || 'INV-' }} / {{ h.reservation_prefix || 'RES-' }}
+                        </div>
+                    </div>
                 </div>
-                <div class="flex gap-1">
+
+                <!-- Card Footer Actions -->
+                <div class="px-5 py-3.5 bg-gray-50/70 dark:bg-gray-900/40 border-t border-gray-100 dark:border-gray-700 flex items-center justify-between gap-2">
                     <button
-                        v-for="(link, i) in hotels.links"
-                        :key="i"
-                        @click="link.url && router.get(link.url, {}, { preserveState: true })"
+                        v-if="h.id !== currentActiveHotelId && h.is_active"
+                        type="button"
+                        @click="switchToHotel(h.id)"
+                        class="px-3.5 py-2 text-xs font-bold bg-primary/10 hover:bg-primary/20 text-primary rounded-xl transition inline-flex items-center gap-1.5 cursor-pointer"
+                        title="Switch active session to this branch"
+                    >
+                        <span>Switch Branch</span>
+                        <span>&rarr;</span>
+                    </button>
+                    <span v-else class="text-[11px] font-semibold text-gray-400">
+                        {{ h.id === currentActiveHotelId ? 'Currently viewing' : 'Branch disabled' }}
+                    </span>
+
+                    <button
+                        type="button"
+                        @click="openEditModal(h)"
+                        class="px-3.5 py-2 text-xs font-bold bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-600 rounded-xl transition inline-flex items-center gap-1.5 cursor-pointer"
+                        title="Edit Branch Information & Taxes"
+                    >
+                        <i class="fa-solid fa-pen-to-square text-[11px]"></i>
+                        <span>Edit Branch</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div v-else class="bg-white dark:bg-gray-800 rounded-3xl border border-gray-200/80 dark:border-gray-700 py-12 text-center text-gray-500 dark:text-gray-400 text-xs">
+            No hotel branches found matching your search criteria.
+        </div>
+
+        <!-- Pagination -->
+        <div v-if="hotels.links && hotels.links.length > 3" class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200/80 dark:border-gray-700 px-4 py-3 flex items-center justify-between text-xs">
+            <div class="text-gray-500">
+                Showing {{ hotels.from || 0 }} to {{ hotels.to || 0 }} of {{ hotels.total || 0 }} branches
+            </div>
+            <div class="flex gap-1">
+                <button
+                    v-for="(link, i) in hotels.links"
+                    :key="i"
+                    @click="link.url && router.get(link.url, {}, { preserveState: true })"
                         v-html="link.label"
                         :disabled="!link.url"
                         class="px-2.5 py-1 rounded-lg text-xs font-semibold transition"
@@ -423,7 +415,6 @@ const switchToHotel = (hotelId) => {
                     ></button>
                 </div>
             </div>
-        </div>
 
         <!-- Add / Edit Branch Modal -->
         <div v-if="isModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">

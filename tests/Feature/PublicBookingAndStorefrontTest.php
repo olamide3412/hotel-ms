@@ -369,6 +369,15 @@ it('prioritizes clean available rooms, skips maintenance, and releases expired u
         ->assertOk()
         ->assertJsonPath('available_count', 2);
 
+    // Mock Paystack returning a checkout URL for this online hold test
+    $this->mock(\App\Services\Payments\PaystackService::class, function ($mock) {
+        $mock->shouldReceive('secretKey')->andReturn('sk_test_mock_key');
+        $mock->shouldReceive('initialize')->once()->andReturn([
+            'authorization_url' => 'https://checkout.paystack.com/test-hold',
+            'reference' => 'PSK-TEST-HOLD',
+        ]);
+    });
+
     // Booking 1 room auto-assigns the clean available room (103) first
     $resp = $this->postJson(route('public.api.bookings.store', $ctx['hotel']->slug), [
         'room_type_id' => $ctx['roomType']->id,
@@ -380,7 +389,8 @@ it('prioritizes clean available rooms, skips maintenance, and releases expired u
         'guest_email' => 'amina@example.com',
         'include_caution_fee' => false,
         'payment_option' => 'paystack',
-    ])->assertOk();
+    ])->assertOk()
+        ->assertJsonPath('status', 'payment_required');
 
     $reservation = \App\Models\Reservation::withoutGlobalScopes()
         ->where('reservation_number', $resp->json('reservation_number'))
@@ -404,5 +414,111 @@ it('prioritizes clean available rooms, skips maintenance, and releases expired u
     // Scheduled cleanup command cancels the expired hold
     $this->artisan('reservations:release-expired-holds')->assertSuccessful();
     expect($reservation->fresh()->status->value)->toBe('cancelled');
+});
+
+it('does not place a reservation when Paystack or Flutterwave initialization fails', function () {
+    \Illuminate\Support\Facades\Mail::fake();
+    $ctx = setupStorefrontBranch();
+
+    $promo = \App\Models\PromoCode::create([
+        'hotel_id' => $ctx['hotel']->id,
+        'code' => 'FAILSAFE10',
+        'discount_type' => 'percentage',
+        'discount_value' => 10,
+        'is_active' => true,
+        'used_count' => 0,
+    ]);
+
+    // Ensure Paystack & Flutterwave keys are missing so initialization fails
+    config([
+        'services.paystack.secret_key' => null,
+        'services.flutterwave.secret_key' => null,
+    ]);
+
+    $arrival = Carbon::today()->addDays(10)->toDateString();
+    $departure = Carbon::today()->addDays(12)->toDateString();
+
+    $this->postJson(route('public.api.bookings.store', $ctx['hotel']->slug), [
+        'room_type_id' => $ctx['roomType']->id,
+        'arrival_date' => $arrival,
+        'departure_date' => $departure,
+        'guest_first_name' => 'Tunde',
+        'guest_last_name' => 'Bakare',
+        'guest_phone' => '08091234567',
+        'guest_email' => 'tunde@example.com',
+        'promo_code' => 'FAILSAFE10',
+        'include_caution_fee' => false,
+        'payment_option' => 'paystack',
+    ])
+        ->assertStatus(422)
+        ->assertJsonPath('status', 'booking_failed');
+
+    // Zero reservations, zero folios, promo count restored, zero emails queued
+    expect(\App\Models\Reservation::withoutGlobalScopes()->count())->toBe(0);
+    expect(\App\Models\Folio::withoutGlobalScopes()->count())->toBe(0);
+    expect($promo->fresh()->used_count)->toBe(0);
+    \Illuminate\Support\Facades\Mail::assertNothingQueued();
+
+    // Same for Flutterwave failure
+    $this->postJson(route('public.api.bookings.store', $ctx['hotel']->slug), [
+        'room_type_id' => $ctx['roomType']->id,
+        'arrival_date' => $arrival,
+        'departure_date' => $departure,
+        'guest_first_name' => 'Tunde',
+        'guest_last_name' => 'Bakare',
+        'guest_phone' => '08091234567',
+        'guest_email' => 'tunde@example.com',
+        'include_caution_fee' => false,
+        'payment_option' => 'flutterwave',
+    ])
+        ->assertStatus(422)
+        ->assertJsonPath('status', 'booking_failed');
+
+    expect(\App\Models\Reservation::withoutGlobalScopes()->count())->toBe(0);
+    expect(\App\Models\Folio::withoutGlobalScopes()->count())->toBe(0);
+
+    // Multi-room runtime gateway failure also rolls back BOTH primary and extra child reservations
+    \App\Models\Room::create([
+        'hotel_id' => $ctx['hotel']->id,
+        'room_type_id' => $ctx['roomType']->id,
+        'room_number' => '109',
+        'floor' => '1',
+        'status' => 'available',
+    ]);
+
+    $this->mock(\App\Services\Payments\PaystackService::class, function ($mock) {
+        $mock->shouldReceive('secretKey')->andReturn('sk_test_live_failure');
+        $mock->shouldReceive('initialize')->once()->andThrow(new \RuntimeException('Gateway timeout'));
+    });
+
+    $this->postJson(route('public.api.bookings.store', $ctx['hotel']->slug), [
+        'room_type_id' => $ctx['roomType']->id,
+        'room_count' => 2,
+        'arrival_date' => $arrival,
+        'departure_date' => $departure,
+        'guest_first_name' => 'Tunde',
+        'guest_last_name' => 'Bakare',
+        'guest_phone' => '08091234567',
+        'guest_email' => 'tunde@example.com',
+        'promo_code' => 'FAILSAFE10',
+        'include_caution_fee' => false,
+        'payment_option' => 'paystack',
+    ])
+        ->assertStatus(422)
+        ->assertJsonPath('status', 'booking_failed');
+
+    expect(\App\Models\Reservation::withoutGlobalScopes()->count())->toBe(0);
+    expect(\App\Models\Folio::withoutGlobalScopes()->count())->toBe(0);
+    expect($promo->fresh()->used_count)->toBe(0);
+    \Illuminate\Support\Facades\Mail::assertNothingQueued();
+
+    // Verify all 3 failed online payment attempts were recorded in System Activity Logs for this branch
+    $failureLogs = \App\Models\Log::withoutGlobalScopes()
+        ->where('hotel_id', $ctx['hotel']->id)
+        ->where('log', 'like', '%Online booking payment failed%')
+        ->get();
+
+    expect($failureLogs->count())->toBe(3);
+    expect($failureLogs->last()->log)->toContain('Gateway timeout');
 });
 

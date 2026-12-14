@@ -313,10 +313,15 @@ it('handles stay extension, early checkout, registration card, nightly posting, 
     Artisan::call('hotel:post-nightly-charges', ['--date' => Carbon::today()->toDateString()]);
     expect($ctx['folio']->items()->count())->toBe($countAfterFirst);
 
-    // Discount & Refund
+    // Discount, Payment & Refund
     $this->post(route('billing.folios.discount', $ctx['folio']->id), [
         'amount' => 5000,
         'reason' => 'Loyalty discount',
+    ])->assertRedirect();
+
+    $this->post(route('billing.folios.payments.store', $ctx['folio']->id), [
+        'amount' => 10000,
+        'method' => 'bank_transfer',
     ])->assertRedirect();
 
     $this->post(route('billing.folios.refund', $ctx['folio']->id), [

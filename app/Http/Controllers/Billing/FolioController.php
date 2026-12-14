@@ -22,8 +22,44 @@ use Inertia\Inertia;
 
 class FolioController extends Controller
 {
-    public function show(Folio $folio)
-    {
+    public function show(
+        Request $request,
+        Folio $folio,
+        \App\Services\Payments\PaystackService $paystack,
+        \App\Services\Payments\FlutterwaveService $flutterwave,
+        RecordPaymentAction $recordPayment
+    ) {
+        // Auto-verify Paystack / Flutterwave callback return on the Folio page itself
+        $cbRef = trim((string) ($request->query('reference') ?: $request->query('trxref') ?: $request->query('tx_ref') ?: ''));
+        $cbTxId = trim((string) ($request->query('transaction_id') ?: ''));
+        $cbStatus = strtolower(trim((string) ($request->query('status') ?: '')));
+
+        if ($cbRef !== '' || $cbTxId !== '') {
+            if (in_array($cbStatus, ['cancelled', 'failed', 'error'], true)) {
+                return redirect()->route('billing.folios.show', $folio->id)
+                    ->with('error', 'Online payment was cancelled or failed.');
+            }
+
+            $folio->loadMissing('hotel');
+            if ($folio->hotel) {
+                $verifyReq = Request::create('/verify', 'POST', [
+                    'reference' => $cbRef ?: null,
+                    'transaction_id' => $cbTxId ?: null,
+                ]);
+                $gatewayController = app(PaymentGatewayController::class);
+                $verifyResp = $gatewayController->verifyPublicCallback($verifyReq, $folio->hotel, $paystack, $flutterwave, $recordPayment);
+                $verifyData = $verifyResp->getData(true);
+
+                if ($verifyResp->getStatusCode() === 200 && ($verifyData['status'] ?? null) === 'paid') {
+                    return redirect()->route('billing.folios.show', $folio->id)
+                        ->with('success', $verifyData['message'] ?? 'Online payment verified and recorded!');
+                }
+
+                return redirect()->route('billing.folios.show', $folio->id)
+                    ->with('error', $verifyData['message'] ?? 'Could not verify online payment.');
+            }
+        }
+
         $folio->load([
             'hotel',
             'reservation.room',
@@ -79,6 +115,10 @@ class FolioController extends Controller
 
     public function addCharge(Request $request, Folio $folio, PostFolioChargeAction $action)
     {
+        if ($folio->isLockedForBilling()) {
+            return back()->with('error', $folio->billingLockReason());
+        }
+
         $validated = $request->validate([
             'description' => ['required', 'string', 'max:255'],
             'source_type' => ['required', 'string'],
@@ -100,6 +140,10 @@ class FolioController extends Controller
 
     public function addPayment(Request $request, Folio $folio, RecordPaymentAction $action)
     {
+        if ($folio->isLockedForBilling()) {
+            return back()->with('error', $folio->billingLockReason());
+        }
+
         $validated = $request->validate([
             'method' => ['required', 'string'],
             'amount' => ['required', 'numeric', 'min:0.01'],
@@ -122,6 +166,10 @@ class FolioController extends Controller
 
     public function voidItem(Request $request, Folio $folio, FolioItem $item, VoidFolioItemAction $action)
     {
+        if ($folio->isLockedForBilling()) {
+            return back()->with('error', $folio->billingLockReason());
+        }
+
         $validated = $request->validate([
             'reason' => ['required', 'string', 'max:500'],
         ]);
@@ -161,6 +209,10 @@ class FolioController extends Controller
             abort(403, 'Only Managers, Accountants, or Super Admins can apply folio discounts.');
         }
 
+        if ($folio->isLockedForBilling()) {
+            return back()->with('error', $folio->billingLockReason());
+        }
+
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
             'reason' => ['required', 'string', 'max:255'],
@@ -185,6 +237,13 @@ class FolioController extends Controller
             'reference' => ['nullable', 'string', 'max:100'],
             'bank_name' => ['nullable', 'string', 'max:100'],
         ]);
+
+        $netPaid = round((float) $folio->payments()->sum('amount'), 2);
+        if ($netPaid <= 0.00 || (float) $validated['amount'] > $netPaid + 0.001) {
+            return back()->with('error', $netPaid <= 0.00
+                ? 'Cannot issue a refund because there is no positive net payment remaining on this folio.'
+                : 'Refund amount cannot exceed the net paid balance of ₦' . number_format($netPaid, 2) . '.');
+        }
 
         $action->execute($folio, [
             ...$validated,

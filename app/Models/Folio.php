@@ -100,4 +100,26 @@ class Folio extends Model
     {
         return (float) $this->balance() <= 0;
     }
+
+    public function isLockedForBilling(): bool
+    {
+        if ($this->status === FolioStatusEnum::Closed) {
+            return true;
+        }
+
+        return $this->reservation?->status === \App\Enums\ReservationStatusEnum::Cancelled;
+    }
+
+    public function billingLockReason(): ?string
+    {
+        if ($this->reservation?->status === \App\Enums\ReservationStatusEnum::Cancelled) {
+            return 'Billing is locked because this reservation has been cancelled.';
+        }
+
+        if ($this->status === FolioStatusEnum::Closed) {
+            return 'Billing is locked because this folio is closed.';
+        }
+
+        return null;
+    }
 }

@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { formatNaira } from '@/Utils/naira';
+import { formatDate } from '@/Utils/date';
 import { usePermissions } from '@/Composables/usePermissions';
 
 defineOptions({ layout: AdminLayout });
@@ -343,7 +344,7 @@ const searchAllReservations = () => {
                             {{ item.guest_name }}
                         </div>
                         <div class="text-[10px] text-gray-500 dark:text-gray-400 truncate">
-                            {{ item.room_type }} &middot; Departs {{ item.departure_date }}
+                            {{ item.room_type }} &middot; Departs {{ formatDate(item.departure_date) }}
                         </div>
                     </div>
                     <span class="px-2.5 py-1.5 rounded-xl bg-amber-600 group-hover:bg-amber-700 text-white text-[10px] font-black shrink-0 transition">
@@ -474,7 +475,7 @@ const searchAllReservations = () => {
                                     {{ res.room ? `#${res.room.room_number}` : 'Unassigned' }}
                                 </td>
                                 <td class="py-3 text-gray-500 dark:text-gray-400">
-                                    {{ res.arrival_date }}
+                                    {{ formatDate(res.arrival_date) }}
                                 </td>
                                 <td class="py-3">
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">

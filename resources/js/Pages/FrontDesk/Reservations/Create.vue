@@ -19,11 +19,23 @@ const props = defineProps({
     },
     sources: {
         type: Array,
-        default: () => ['walk_in', 'phone', 'online', 'agent'],
+        default: () => ['walk_in', 'phone', 'agent'],
     },
     idTypes: {
         type: Array,
         default: () => ['nin', 'drivers_license', 'passport', 'voters_card', 'other'],
+    },
+    paymentMethods: {
+        type: Array,
+        default: () => [
+            { value: 'cash', label: 'Cash' },
+            { value: 'card_terminal', label: 'Card Terminal (POS)' },
+            { value: 'bank_transfer', label: 'Bank Transfer' },
+        ],
+    },
+    requireDeposit: {
+        type: Boolean,
+        default: false,
     },
     defaultArrival: {
         type: String,
@@ -55,8 +67,12 @@ const form = useForm({
     children: 0,
     rate_applied: props.roomTypes.length ? Number(props.roomTypes[0].base_rate || 0) : 0,
     deposit_required: 0,
+    deposit_paid: 0,
+    payment_method: 'cash',
+    payment_reference: '',
     source: 'walk_in',
     special_requests: '',
+    check_in_now: false,
 });
 
 // Guest Phone Search / Autocomplete
@@ -148,8 +164,29 @@ const totalEstimatedCost = computed(() => {
     return (Number(form.rate_applied) || 0) * nightsCount.value;
 });
 
-// Submit Form
-const submitReservation = () => {
+const isDepositShort = computed(() => {
+    return props.requireDeposit && (Number(form.deposit_paid || 0) + 0.001 < totalEstimatedCost.value);
+});
+
+const fillFullStayDeposit = () => {
+    form.deposit_paid = Number(totalEstimatedCost.value.toFixed(2));
+};
+
+// Auto-fill Deposit Paid with the calculated stay cost whenever Require Deposit is enabled
+watch(totalEstimatedCost, (newTotal) => {
+    if (props.requireDeposit) {
+        form.deposit_paid = Number((Number(newTotal) || 0).toFixed(2));
+    }
+}, { immediate: true });
+
+// Submit Form (optionally checking in immediately when a specific room is assigned)
+const submitReservation = (checkInNow = false) => {
+    if (isDepositShort.value) {
+        toast.error(`Deposit of at least ${formatNaira(totalEstimatedCost.value)} is required before saving.`);
+        return;
+    }
+    form.deposit_required = Number(form.deposit_paid || 0);
+    form.check_in_now = checkInNow === true && Boolean(form.room_id);
     form.post(route('frontdesk.reservations.store'));
 };
 </script>
@@ -183,7 +220,7 @@ const submitReservation = () => {
             </Link>
         </div>
 
-        <form @submit.prevent="submitReservation" class="space-y-6">
+        <form @submit.prevent="submitReservation(false)" class="space-y-6">
             
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 
@@ -518,33 +555,107 @@ const submitReservation = () => {
                         </div>
 
                         <!-- Deposit Collected Field -->
-                        <div class="pt-4 border-t border-gray-100 dark:border-gray-700">
-                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
-                                Deposit Amount (₦)
-                            </label>
-                            <input 
-                                v-model="form.deposit_required"
+                        <div class="pt-4 border-t border-gray-100 dark:border-gray-700 space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                                    Deposit Paid (₦) <span v-if="requireDeposit" class="text-rose-500">*</span>
+                                </label>
+                                <button
+                                    type="button"
+                                    @click="fillFullStayDeposit"
+                                    class="text-[11px] font-extrabold text-primary hover:underline cursor-pointer"
+                                >
+                                    Fill Full Stay ({{ formatNaira(totalEstimatedCost) }})
+                                </button>
+                            </div>
+
+                            <div
+                                v-if="requireDeposit"
+                                class="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-800 dark:text-amber-200 font-semibold"
+                            >
+                                <i class="fa-solid fa-shield-halved mr-1"></i>
+                                Property policy requires at least <strong>{{ formatNaira(totalEstimatedCost) }}</strong> deposit before saving.
+                            </div>
+
+                            <input
+                                v-model.number="form.deposit_paid"
                                 type="number"
                                 step="0.01"
                                 min="0"
+                                :required="requireDeposit"
                                 placeholder="0"
-                                class="w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-xs font-bold text-gray-900 dark:text-white"
+                                class="w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-700 border rounded-xl text-xs font-bold text-gray-900 dark:text-white"
+                                :class="isDepositShort || form.errors.deposit_paid ? 'border-rose-400 dark:border-rose-500' : 'border-gray-200 dark:border-gray-600'"
                             />
-                            <span class="text-[10px] text-gray-400 mt-1 block">
-                                Enter deposit amount in Naira (e.g. 50000 = ₦50,000.00)
+                            <p v-if="form.errors.deposit_paid" class="text-[11px] font-semibold text-rose-500">
+                                {{ form.errors.deposit_paid }}
+                            </p>
+                            <p v-else-if="isDepositShort" class="text-[11px] font-semibold text-rose-500">
+                                Collect {{ formatNaira(Math.max(0, totalEstimatedCost - Number(form.deposit_paid || 0))) }} more to meet the calculated stay cost.
+                            </p>
+                            <span v-else class="text-[10px] text-gray-400 block">
+                                Any amount entered here is automatically posted as a payment on the guest folio.
                             </span>
+
+                            <!-- Payment Method & Reference when deposit is collected or required -->
+                            <div v-if="requireDeposit || Number(form.deposit_paid) > 0" class="grid grid-cols-1 gap-2.5 pt-1">
+                                <div>
+                                    <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                        Payment Method *
+                                    </label>
+                                    <select
+                                        v-model="form.payment_method"
+                                        class="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-xs font-bold text-gray-900 dark:text-white"
+                                    >
+                                        <option v-for="pm in paymentMethods" :key="pm.value" :value="pm.value">
+                                            {{ pm.label }}
+                                        </option>
+                                    </select>
+                                    <p v-if="form.errors.payment_method" class="text-[11px] font-semibold text-rose-500 mt-1">
+                                        {{ form.errors.payment_method }}
+                                    </p>
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                        POS / Transfer Reference (Optional)
+                                    </label>
+                                    <input
+                                        v-model="form.payment_reference"
+                                        type="text"
+                                        placeholder="e.g. POS-12345 or Bank Ref"
+                                        class="w-full px-3.5 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-xs text-gray-900 dark:text-white"
+                                    />
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Actions -->
-                        <div class="pt-3">
-                            <button 
-                                type="submit"
-                                :disabled="form.processing"
-                                class="w-full py-4 bg-primary hover:bg-primary-dark text-white font-extrabold text-sm rounded-2xl shadow-lg hover:shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50"
+                        <div class="pt-3 space-y-2.5">
+                            <button
+                                v-if="form.room_id"
+                                type="button"
+                                @click="submitReservation(true)"
+                                :disabled="form.processing || isDepositShort"
+                                class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm rounded-2xl shadow-lg hover:shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                             >
-                                <span v-if="form.processing">Creating Booking...</span>
-                                <span v-else>Confirm & Save Reservation</span>
+                                <i class="fa-solid fa-key"></i>
+                                <span v-if="form.processing && form.check_in_now">Saving &amp; Checking In...</span>
+                                <span v-else>Confirm, Save &amp; Check In Now</span>
                             </button>
+
+                            <button
+                                type="button"
+                                @click="submitReservation(false)"
+                                :disabled="form.processing || isDepositShort"
+                                class="w-full py-3.5 bg-primary hover:bg-primary-dark text-white font-extrabold text-sm rounded-2xl shadow-lg hover:shadow-xl transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                                <span v-if="form.processing && !form.check_in_now">Creating Booking...</span>
+                                <span v-else>Confirm &amp; Save Reservation</span>
+                            </button>
+
+                            <p v-if="!form.room_id" class="text-[11px] text-center text-gray-400">
+                                Assign a specific room to enable instant <strong>Save &amp; Check In</strong>.
+                            </p>
                         </div>
                     </div>
 

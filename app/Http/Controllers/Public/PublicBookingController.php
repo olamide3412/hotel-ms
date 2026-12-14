@@ -393,7 +393,71 @@ class PublicBookingController extends Controller
             ->where('is_active', true)
             ->findOrFail($validated['room_type_id']);
 
-        $isOnlineGateway = in_array($validated['payment_option'], ['paystack', 'flutterwave'], true);
+        $paymentOption = $validated['payment_option'];
+        $guestDisplayName = trim("{$validated['guest_first_name']} {$validated['guest_last_name']}");
+
+        $logFailedOnlinePayment = function (string $gatewayLabel, string $reason, ?float $amount = null) use ($hotel, $roomType, $validated, $guestDisplayName, $roomCount) {
+            try {
+                $amountPart = $amount !== null ? ' | Amount: ₦' . number_format($amount, 2) : '';
+                \App\Models\Log::withoutGlobalScopes()->create([
+                    'hotel_id' => $hotel->id,
+                    'user_id' => auth()->id(),
+                    'log' => "Online booking payment failed ({$gatewayLabel}) for {$guestDisplayName} ({$validated['guest_phone']}) — {$roomCount}x {$roomType->name} ({$validated['arrival_date']} to {$validated['departure_date']}){$amountPart}. Reservation NOT placed. Reason: {$reason}",
+                ]);
+            } catch (Throwable $logEx) {
+                Log::warning('Failed to write activity log for failed online booking: ' . $logEx->getMessage());
+            }
+        };
+
+        // Fail fast BEFORE creating any reservation if the selected payment option is disabled or unconfigured
+        if ($paymentOption === 'pay_at_hotel' && ! $hotel->hasFeature(HotelFeatureEnum::PayAtReception)) {
+            $logFailedOnlinePayment('Pay at Reception', 'Pay at Reception is disabled for this hotel.');
+
+            return response()->json([
+                'status' => 'booking_failed',
+                'message' => 'Booking failed: Pay at Reception is disabled for online bookings at this hotel. Please pay online instead.',
+            ], 422);
+        }
+
+        if ($paymentOption === 'paystack') {
+            if (! $hotel->hasFeature(HotelFeatureEnum::Paystack)) {
+                $logFailedOnlinePayment('Paystack', 'Paystack is not enabled for this hotel.');
+
+                return response()->json([
+                    'status' => 'booking_failed',
+                    'message' => 'Booking failed: Paystack online payment is not enabled for this hotel. Your reservation was not placed.',
+                ], 422);
+            }
+            if ($paystack->secretKey($hotel) === '') {
+                $logFailedOnlinePayment('Paystack', 'Paystack secret key is not configured.');
+
+                return response()->json([
+                    'status' => 'booking_failed',
+                    'message' => 'Booking failed: Paystack payment gateway is not configured yet. Your reservation was not placed. Please choose another payment method.',
+                ], 422);
+            }
+        }
+
+        if ($paymentOption === 'flutterwave') {
+            if (! $hotel->hasFeature(HotelFeatureEnum::Flutterwave)) {
+                $logFailedOnlinePayment('Flutterwave', 'Flutterwave is not enabled for this hotel.');
+
+                return response()->json([
+                    'status' => 'booking_failed',
+                    'message' => 'Booking failed: Flutterwave online payment is not enabled for this hotel. Your reservation was not placed.',
+                ], 422);
+            }
+            if ($flutterwave->secretKey($hotel) === '') {
+                $logFailedOnlinePayment('Flutterwave', 'Flutterwave secret key is not configured.');
+
+                return response()->json([
+                    'status' => 'booking_failed',
+                    'message' => 'Booking failed: Flutterwave payment gateway is not configured yet. Your reservation was not placed. Please choose another payment method.',
+                ], 422);
+            }
+        }
+
+        $isOnlineGateway = in_array($paymentOption, ['paystack', 'flutterwave'], true);
         $holdExpiresAt = $isOnlineGateway ? Carbon::now()->addMinutes(20) : null;
 
         $txResult = DB::transaction(function () use ($hotel, $roomType, $validated, $roomCount, $createReservation, $holdExpiresAt) {
@@ -446,6 +510,7 @@ class PublicBookingController extends Controller
             ], $hotel);
 
             // Reserve any additional requested rooms of the same type and consolidate charges onto the primary folio
+            $extraReservationIds = [];
             if ($roomCount > 1 && $reservation->folio) {
                 $nights = max(1, Carbon::parse($validated['arrival_date'])->diffInDays(Carbon::parse($validated['departure_date'])));
                 $extraRoomTotal = round((float) $roomType->base_rate * $nights, 2);
@@ -470,6 +535,7 @@ class PublicBookingController extends Controller
                         'rate_applied' => $roomType->base_rate,
                         'special_requests' => "Group room under {$reservation->reservation_number}",
                     ]);
+                    $extraReservationIds[] = $extraRes->id;
 
                     $roomChargeFormatted = number_format($extraRoomTotal, 2, '.', '');
                     FolioItem::create([
@@ -507,7 +573,10 @@ class PublicBookingController extends Controller
                 }
             }
 
-            return ['reservation' => $reservation];
+            return [
+                'reservation' => $reservation,
+                'extra_reservation_ids' => $extraReservationIds,
+            ];
         });
 
         if (isset($txResult['error_avail'])) {
@@ -520,6 +589,7 @@ class PublicBookingController extends Controller
         }
 
         $reservation = $txResult['reservation'];
+        $extraReservationIds = $txResult['extra_reservation_ids'] ?? [];
 
         // Optional refundable caution fee
         $cautionFee = (float) ($hotel->caution_fee_amount ?? 0);
@@ -549,6 +619,7 @@ class PublicBookingController extends Controller
         $folio = $reservation->folio->fresh();
 
         // Optional Promo Code discount
+        $appliedPromoModel = null;
         if (! empty($validated['promo_code'])) {
             $promo = \App\Models\PromoCode::withoutGlobalScopes()
                 ->where('hotel_id', $hotel->id)
@@ -564,6 +635,7 @@ class PublicBookingController extends Controller
                         "Promo Code {$promo->code}"
                     );
                     $promo->increment('used_count');
+                    $appliedPromoModel = $promo;
                     $folio = $folio->fresh();
                 }
             }
@@ -576,9 +648,29 @@ class PublicBookingController extends Controller
             ['reservation' => $reservation->id]
         );
 
-        // Send booking confirmation email via purpose-specific 'reservations' mailer (with branch Reply-To & BCC)
-        $emailSent = false;
-        if (! empty($validated['guest_email'])) {
+        // Helper to roll back primary + any multi-room child reservations if payment gateway initialization fails
+        $rollbackFailedOnlineBooking = function () use ($reservation, $extraReservationIds, $folio, $appliedPromoModel) {
+            DB::transaction(function () use ($reservation, $extraReservationIds, $folio, $appliedPromoModel) {
+                $allReservationIds = array_values(array_unique(array_merge([$reservation->id], $extraReservationIds)));
+
+                if ($appliedPromoModel && $appliedPromoModel->used_count > 0) {
+                    $appliedPromoModel->decrement('used_count');
+                }
+                if ($folio) {
+                    FolioItem::where('folio_id', $folio->id)->delete();
+                    $folio->forceDelete();
+                }
+                \App\Models\ReservationStatusHistory::whereIn('reservation_id', $allReservationIds)->delete();
+                Reservation::withoutGlobalScopes()->whereIn('id', $allReservationIds)->forceDelete();
+            });
+        };
+
+        // Helper to queue booking confirmation email only once booking is validly placed / initialized
+        $queueConfirmationEmail = function () use ($validated, $hotel, $reservation, $totalDue, $roomCount, $slipUrl): bool {
+            if (empty($validated['guest_email'])) {
+                return false;
+            }
+
             try {
                 $mailerName = \App\Support\HotelMailer::resolveMailer('reservations');
                 $pendingMail = Mail::mailer($mailerName)->to($validated['guest_email']);
@@ -597,15 +689,17 @@ class PublicBookingController extends Controller
                         $slipUrl
                     )
                 );
-                $emailSent = true;
+
+                return true;
             } catch (Throwable $e) {
                 Log::warning('Booking confirmation email failed: ' . $e->getMessage());
-            }
-        }
 
-        // Online Gateway Checkout (Paystack / Flutterwave)
-        $paymentOption = $validated['payment_option'];
-        if ($paymentOption === 'paystack' && $hotel->hasFeature(HotelFeatureEnum::Paystack)) {
+                return false;
+            }
+        };
+
+        // Online Gateway Checkout (Paystack / Flutterwave) — if gateway init fails, do NOT place the reservation!
+        if ($paymentOption === 'paystack') {
             try {
                 $ref = sprintf('PSK-%d-FOL%d-%s', $hotel->id, $folio->id, strtoupper(Str::random(8)));
                 $init = $paystack->initialize($hotel, [
@@ -617,6 +711,11 @@ class PublicBookingController extends Controller
                     'callback_url' => route('storefront.branch', $hotel->slug) . '?booked=' . $reservation->reservation_number,
                 ]);
 
+                if (empty($init['authorization_url'])) {
+                    throw new \RuntimeException('Paystack did not return a valid checkout URL.');
+                }
+
+                // Do NOT send confirmation email yet — PaymentGatewayController queues it once payment is verified & settled.
                 return response()->json([
                     'status' => 'payment_required',
                     'reservation_number' => $reservation->reservation_number,
@@ -626,20 +725,23 @@ class PublicBookingController extends Controller
                     'reference' => $init['reference'],
                 ]);
             } catch (Throwable $e) {
-                return response()->json([
-                    'status' => 'confirmed_pay_at_hotel',
+                Log::error('Online booking Paystack initialization failed; rolling back reservation.', [
+                    'hotel_id' => $hotel->id,
                     'reservation_number' => $reservation->reservation_number,
-                    'folio_number' => $folio->folio_number,
-                    'total_due' => $totalDue,
-                    'slip_url' => $slipUrl,
-                    'email_sent' => $emailSent,
-                    'guest_email' => $validated['guest_email'],
-                    'message' => "Booking {$reservation->reservation_number} held! Online Paystack checkout is not configured yet—please pay at reception or via bank transfer.",
+                    'error' => $e->getMessage(),
                 ]);
+
+                $rollbackFailedOnlineBooking();
+                $logFailedOnlinePayment('Paystack', $e->getMessage(), $totalDue);
+
+                return response()->json([
+                    'status' => 'booking_failed',
+                    'message' => 'Booking failed: Could not initialize Paystack payment (' . $e->getMessage() . '). Your reservation was not placed. Please try again or choose another payment method.',
+                ], 422);
             }
         }
 
-        if ($paymentOption === 'flutterwave' && $hotel->hasFeature(HotelFeatureEnum::Flutterwave)) {
+        if ($paymentOption === 'flutterwave') {
             try {
                 $ref = sprintf('FLW-%d-FOL%d-%s', $hotel->id, $folio->id, strtoupper(Str::random(8)));
                 $init = $flutterwave->initialize($hotel, [
@@ -652,6 +754,11 @@ class PublicBookingController extends Controller
                     'callback_url' => route('storefront.branch', $hotel->slug) . '?booked=' . $reservation->reservation_number,
                 ]);
 
+                if (empty($init['authorization_url'])) {
+                    throw new \RuntimeException('Flutterwave did not return a valid checkout URL.');
+                }
+
+                // Do NOT send confirmation email yet — PaymentGatewayController queues it once payment is verified & settled.
                 return response()->json([
                     'status' => 'payment_required',
                     'reservation_number' => $reservation->reservation_number,
@@ -661,20 +768,25 @@ class PublicBookingController extends Controller
                     'reference' => $init['reference'],
                 ]);
             } catch (Throwable $e) {
-                return response()->json([
-                    'status' => 'confirmed_pay_at_hotel',
+                Log::error('Online booking Flutterwave initialization failed; rolling back reservation.', [
+                    'hotel_id' => $hotel->id,
                     'reservation_number' => $reservation->reservation_number,
-                    'folio_number' => $folio->folio_number,
-                    'total_due' => $totalDue,
-                    'slip_url' => $slipUrl,
-                    'email_sent' => $emailSent,
-                    'guest_email' => $validated['guest_email'],
-                    'message' => "Booking {$reservation->reservation_number} held! Online Flutterwave checkout is not configured yet—please pay at reception.",
+                    'error' => $e->getMessage(),
                 ]);
+
+                $rollbackFailedOnlineBooking();
+                $logFailedOnlinePayment('Flutterwave', $e->getMessage(), $totalDue);
+
+                return response()->json([
+                    'status' => 'booking_failed',
+                    'message' => 'Booking failed: Could not initialize Flutterwave payment (' . $e->getMessage() . '). Your reservation was not placed. Please try again or choose another payment method.',
+                ], 422);
             }
         }
 
-        // Pay at Hotel — dispatch confirmation SMS if enabled
+        // Pay at Hotel — queue confirmation email & dispatch confirmation SMS if enabled
+        $emailSent = $queueConfirmationEmail();
+
         if ($hotel->hasFeature(HotelFeatureEnum::SmsNotifications)) {
             $sms->send(
                 $hotel,

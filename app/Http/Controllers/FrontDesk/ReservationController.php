@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers\FrontDesk;
 
+use App\Actions\Billing\RecordRefundAction;
 use App\Actions\Booking\CheckInGuestAction;
 use App\Actions\Booking\CheckOutGuestAction;
 use App\Actions\Booking\CreateReservationAction;
 use App\Actions\Booking\EarlyCheckoutAction;
 use App\Actions\Booking\ExtendStayAction;
 use App\Actions\Booking\MoveRoomAction;
+use App\Enums\FolioStatusEnum;
 use App\Enums\GuestIdTypeEnum;
 use App\Enums\HotelFeatureEnum;
+use App\Enums\PaymentMethodEnum;
 use App\Enums\ReservationSourceEnum;
 use App\Enums\ReservationStatusEnum;
 use App\Enums\RoomStatusEnum;
@@ -23,6 +26,7 @@ use App\Models\RoomType;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class ReservationController extends Controller
@@ -121,17 +125,31 @@ class ReservationController extends Controller
             ->orderBy('room_number')
             ->get();
 
+        $hotel = auth()->user()?->currentHotel ?: Hotel::first();
+        $frontDeskPaymentMethods = [
+            ['value' => PaymentMethodEnum::Cash->value, 'label' => PaymentMethodEnum::Cash->label()],
+            ['value' => PaymentMethodEnum::CardTerminal->value, 'label' => PaymentMethodEnum::CardTerminal->label()],
+            ['value' => PaymentMethodEnum::BankTransfer->value, 'label' => PaymentMethodEnum::BankTransfer->label()],
+        ];
+
+        $inHotelSources = array_values(array_map(
+            fn (ReservationSourceEnum $s) => $s->value,
+            array_filter(ReservationSourceEnum::cases(), fn (ReservationSourceEnum $s) => $s !== ReservationSourceEnum::Online)
+        ));
+
         return Inertia::render('FrontDesk/Reservations/Create', [
             'roomTypes' => $roomTypes,
             'availableRooms' => $availableRooms,
-            'sources' => array_map(fn($s) => $s->value, ReservationSourceEnum::cases()),
+            'sources' => $inHotelSources,
             'idTypes' => array_map(fn($t) => $t->value, GuestIdTypeEnum::cases()),
+            'paymentMethods' => $frontDeskPaymentMethods,
+            'requireDeposit' => (bool) ($hotel?->hasFeature(HotelFeatureEnum::RequireFrontDeskDeposit) ?? false),
             'defaultArrival' => Carbon::today()->format('Y-m-d'),
             'defaultDeparture' => Carbon::tomorrow()->format('Y-m-d'),
         ]);
     }
 
-    public function store(Request $request, CreateReservationAction $createAction)
+    public function store(Request $request, CreateReservationAction $createAction, CheckInGuestAction $checkInAction)
     {
         $rateApplied = $request->input('rate_applied');
         if ($rateApplied === null && $request->has('rate_applied_kobo')) {
@@ -166,14 +184,79 @@ class ReservationController extends Controller
             'children' => ['nullable', 'integer', 'min:0'],
             'rate_applied' => ['nullable', 'numeric', 'min:0'],
             'deposit_required' => ['nullable', 'numeric', 'min:0'],
-            'source' => ['nullable', 'string'],
+            'deposit_paid' => ['nullable', 'numeric', 'min:0'],
+            'payment_method' => ['nullable', 'string', 'in:cash,card_terminal,bank_transfer'],
+            'payment_reference' => ['nullable', 'string', 'max:100'],
+            'source' => ['nullable', 'string', 'in:walk_in,phone,agent'],
             'special_requests' => ['nullable', 'string'],
+            'check_in_now' => ['nullable', 'boolean'],
         ]);
 
-        $reservation = $createAction->execute($validated);
+        $hotel = auth()->user()?->currentHotel ?: Hotel::first();
+        $requireDeposit = (bool) ($hotel?->hasFeature(HotelFeatureEnum::RequireFrontDeskDeposit) ?? false);
+
+        // Normalize deposit paid (supports either deposit_paid or legacy deposit_required field)
+        $depositPaid = (float) ($validated['deposit_paid'] ?? $validated['deposit_required'] ?? 0);
+
+        if ($requireDeposit) {
+            $roomTypeModel = RoomType::find($validated['room_type_id']);
+            $submittedRate = isset($validated['rate_applied']) && $validated['rate_applied'] !== ''
+                ? (float) $validated['rate_applied']
+                : 0.0;
+            $effectiveRate = $submittedRate > 0
+                ? $submittedRate
+                : (float) ($roomTypeModel?->base_rate ?? 0);
+            $nights = max(1, Carbon::parse($validated['arrival_date'])->diffInDays(Carbon::parse($validated['departure_date'])));
+            $expectedStayCost = round($effectiveRate * $nights, 2);
+
+            if ($depositPaid + 0.001 < $expectedStayCost) {
+                return back()->withErrors([
+                    'deposit_paid' => 'Deposit payment of at least ₦' . number_format($expectedStayCost, 2) . ' (calculated stay cost) is required before saving this reservation.',
+                ])->withInput();
+            }
+
+            if (empty($validated['payment_method'])) {
+                return back()->withErrors([
+                    'payment_method' => 'Please select a payment method for the collected deposit.',
+                ])->withInput();
+            }
+        }
+
+        if ($depositPaid > 0) {
+            $validated['deposit_paid'] = number_format($depositPaid, 2, '.', '');
+            $validated['deposit_required'] = number_format($depositPaid, 2, '.', '');
+            $validated['payment_method'] = $validated['payment_method'] ?: PaymentMethodEnum::Cash->value;
+        }
+
+        $checkInNow = $request->boolean('check_in_now', false);
+        if ($checkInNow && empty($validated['room_id'])) {
+            return back()->withErrors([
+                'room_id' => 'Please assign a specific room to check in immediately.',
+            ])->withInput();
+        }
+
+        unset($validated['check_in_now']);
+
+        $reservation = DB::transaction(function () use ($createAction, $checkInAction, $validated, $checkInNow) {
+            $res = $createAction->execute($validated);
+
+            if ($checkInNow) {
+                $checkInAction->execute($res, (int) $validated['room_id'], [
+                    'id_type' => $validated['guest_id_type'] ?? null,
+                    'id_number' => $validated['guest_id_number'] ?? null,
+                ]);
+                $res->refresh()->load('room');
+            }
+
+            return $res;
+        });
+
+        $msg = $checkInNow
+            ? "Reservation {$reservation->reservation_number} created and guest checked in to Room #{$reservation->room?->room_number}."
+            : "Reservation {$reservation->reservation_number} created successfully.";
 
         return redirect()->route('frontdesk.reservations.show', $reservation->id)
-            ->with('message', "Reservation {$reservation->reservation_number} created successfully.");
+            ->with('message', $msg);
     }
 
     public function show(Reservation $reservation)
@@ -301,6 +384,13 @@ class ReservationController extends Controller
                 'is_paid' => $folioBalance <= 0.01,
                 'caution_fee_amount' => (float) ($reservation->caution_fee_amount ?? 0),
             ] : null,
+            'canCancel' => $reservation->canBeCancelled(),
+            'canOverrideUnpaidCheckout' => (bool) (
+                auth()->user() && (
+                    auth()->user()->isSuperAdmin()
+                    || strtolower((string) auth()->user()->role) === 'hotel manager'
+                )
+            ),
             'idTypes' => array_map(fn ($e) => [
                 'value' => $e->value,
                 'label' => match ($e->value) {
@@ -352,40 +442,149 @@ class ReservationController extends Controller
         return back()->with('message', "Guest checked in successfully to Room {$reservation->room->room_number}.");
     }
 
-    public function checkOut(Reservation $reservation, CheckOutGuestAction $checkOutAction)
+    public function checkOut(Request $request, Reservation $reservation, CheckOutGuestAction $checkOutAction)
     {
-        $checkOutAction->execute($reservation);
+        $validated = $request->validate([
+            'allow_unpaid' => ['nullable', 'boolean'],
+            'override_reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $checkOutAction->execute($reservation, [
+            'allow_unpaid' => (bool) ($validated['allow_unpaid'] ?? false),
+            'override_reason' => $validated['override_reason'] ?? null,
+        ]);
 
         return back()->with('message', "Guest checked out. Room is now marked Dirty for housekeeping.");
     }
 
-    public function cancel(Request $request, Reservation $reservation)
+    public function cancel(Request $request, Reservation $reservation, RecordRefundAction $refundAction)
     {
         $validated = $request->validate([
-            'reason' => ['nullable', 'string'],
+            'reason' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $fromStatus = $reservation->status->value;
-        $reservation->update(['status' => ReservationStatusEnum::Cancelled->value]);
+        $reason = trim((string) ($validated['reason'] ?? ''));
 
-        // If a room was assigned and reserved, mark it available
-        if ($reservation->room && $reservation->room->status === RoomStatusEnum::Occupied) {
-            $reservation->room->update(['status' => RoomStatusEnum::Available->value]);
+        $result = DB::transaction(function () use ($reservation, $reason, $refundAction) {
+            /** @var Reservation $locked */
+            $locked = Reservation::with(['room', 'folio.activeItems', 'folio.payments'])
+                ->lockForUpdate()
+                ->findOrFail($reservation->id);
+
+            if (in_array($locked->status, [ReservationStatusEnum::Cancelled, ReservationStatusEnum::CheckedOut], true)) {
+                return [
+                    'blocked' => true,
+                    'message' => "Reservation {$locked->reservation_number} is already {$locked->status->value}.",
+                ];
+            }
+
+            if (! $locked->canBeCancelled()) {
+                return [
+                    'blocked' => true,
+                    'message' => 'Cannot cancel a checked-in guest after check-in day has passed. Use Early Checkout or Check Out instead so completed nights remain accounted for.',
+                ];
+            }
+
+            $fromStatus = $locked->status->value;
+            $locked->update([
+                'status' => ReservationStatusEnum::Cancelled->value,
+                'hold_expires_at' => null,
+            ]);
+
+            // Only release a physically occupied room if THIS reservation was the checked-in stay
+            if (
+                $fromStatus === ReservationStatusEnum::CheckedIn->value
+                && $locked->room
+                && $locked->room->status === RoomStatusEnum::Occupied
+            ) {
+                $locked->room->update(['status' => RoomStatusEnum::Available->value]);
+            }
+
+            $voidedCount = 0;
+            $reversedAmount = 0.0;
+
+            if ($locked->folio) {
+                $folio = $locked->folio;
+                $voidReason = 'Reservation cancelled' . ($reason !== '' ? ": {$reason}" : '');
+
+                // 1. Void all active folio charges so Billed Revenue, Occupancy & P&L exclude this cancelled stay
+                $voidedCount = $folio->activeItems()->update([
+                    'is_void' => true,
+                    'voided_by' => auth()->id(),
+                    'void_reason' => $voidReason,
+                    'voided_at' => Carbon::now(),
+                ]);
+
+                // 2. Automatically reverse any net payments made so Daily Revenue & Cashier Reports net to ₦0
+                $netPaid = round((float) $folio->payments()->sum('amount'), 2);
+                if ($netPaid > 0.00) {
+                    $latestPositivePayment = $folio->payments()
+                        ->where('amount', '>', 0)
+                        ->orderByDesc('received_at')
+                        ->orderByDesc('id')
+                        ->first();
+
+                    $refundMethod = $latestPositivePayment?->method?->value ?? PaymentMethodEnum::BankTransfer->value;
+
+                    $refundAction->execute($folio, [
+                        'amount' => number_format($netPaid, 2, '.', ''),
+                        'method' => $refundMethod,
+                        'reason' => 'Booking cancellation reversal' . ($reason !== '' ? " — {$reason}" : ''),
+                        'approved_by' => auth()->id(),
+                    ]);
+
+                    $reversedAmount = $netPaid;
+                }
+
+                // 3. Close the cancelled folio
+                $folio->update([
+                    'status' => FolioStatusEnum::Closed->value,
+                    'closed_at' => Carbon::now(),
+                ]);
+            }
+
+            $historyNote = 'Reservation cancelled: ' . ($reason !== '' ? $reason : 'No reason provided');
+            if ($reversedAmount > 0) {
+                $historyNote .= ' (Reversed ₦' . number_format($reversedAmount, 2) . ' paid; folio charges voided & closed)';
+            } elseif ($voidedCount > 0) {
+                $historyNote .= ' (Folio charges voided & closed)';
+            }
+
+            ReservationStatusHistory::create([
+                'reservation_id' => $locked->id,
+                'from_status' => $fromStatus,
+                'to_status' => ReservationStatusEnum::Cancelled->value,
+                'note' => $historyNote,
+                'changed_by' => auth()->id(),
+            ]);
+
+            if (function_exists('log_new')) {
+                $logMsg = "Cancelled reservation {$locked->reservation_number}";
+                if ($reversedAmount > 0) {
+                    $logMsg .= ' (voided charges & reversed ₦' . number_format($reversedAmount, 2) . ')';
+                }
+                log_new($logMsg);
+            }
+
+            return [
+                'blocked' => false,
+                'voided_count' => $voidedCount,
+                'reversed_amount' => $reversedAmount,
+            ];
+        });
+
+        if ($result['blocked']) {
+            return back()->with('error', $result['message']);
         }
 
-        ReservationStatusHistory::create([
-            'reservation_id' => $reservation->id,
-            'from_status' => $fromStatus,
-            'to_status' => ReservationStatusEnum::Cancelled->value,
-            'note' => 'Reservation cancelled: ' . ($validated['reason'] ?? 'No reason provided'),
-            'changed_by' => auth()->id(),
-        ]);
-
-        if (function_exists('log_new')) {
-            log_new("Cancelled reservation {$reservation->reservation_number}");
+        $msg = "Reservation {$reservation->reservation_number} has been cancelled.";
+        if ($result['reversed_amount'] > 0) {
+            $msg .= ' Folio charges voided and ₦' . number_format($result['reversed_amount'], 2) . ' payment reversed so it is excluded from revenue.';
+        } elseif ($result['voided_count'] > 0) {
+            $msg .= ' Folio charges have been voided and excluded from revenue.';
         }
 
-        return back()->with('message', "Reservation {$reservation->reservation_number} has been cancelled.");
+        return back()->with('message', $msg);
     }
 
     public function extendStay(Request $request, Reservation $reservation, ExtendStayAction $action)

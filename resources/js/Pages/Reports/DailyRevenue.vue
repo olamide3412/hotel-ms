@@ -1,4 +1,5 @@
 <script setup>
+import { computed } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { formatNaira } from '@/Utils/naira';
@@ -16,11 +17,28 @@ const props = defineProps({
         type: String,
         required: true,
     },
+    selectedStaffId: {
+        type: [Number, String, null],
+        default: null,
+    },
+    staffMembers: {
+        type: Array,
+        default: () => [],
+    },
 });
 
-const changeDate = (date) => {
-    router.get(route('reports.dailyRevenue'), { date }, { preserveState: true });
+const activeStaff = computed(() =>
+    props.staffMembers.find((s) => Number(s.id) === Number(props.selectedStaffId)) || null
+);
+
+const applyFilters = (date = props.selectedDate, staffId = props.selectedStaffId) => {
+    const params = { date };
+    if (staffId) params.staff_id = staffId;
+    router.get(route('reports.dailyRevenue'), params, { preserveState: true });
 };
+
+const changeDate = (date) => applyFilters(date, props.selectedStaffId);
+const changeStaff = (staffId) => applyFilters(props.selectedDate, staffId || null);
 
 const offsetDate = (days) => {
     const d = new Date(props.selectedDate);
@@ -29,7 +47,9 @@ const offsetDate = (days) => {
 };
 
 const exportReport = (format = 'csv') => {
-    window.location.href = route('reports.export', { report: 'daily-revenue', date: props.selectedDate, format });
+    const params = { report: 'daily-revenue', date: props.selectedDate, format };
+    if (props.selectedStaffId) params.staff_id = props.selectedStaffId;
+    window.location.href = route('reports.export', params);
 };
 </script>
 
@@ -86,12 +106,12 @@ const exportReport = (format = 'csv') => {
             </div>
         </div>
 
-        <!-- Date Controls Ribbon -->
-        <div class="flex items-center justify-between bg-white dark:bg-gray-800 p-4 rounded-2xl border border-gray-200/80 dark:border-gray-700/80 shadow-xs">
-            <div class="flex items-center gap-2">
+        <!-- Date & Staff Controls Ribbon -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-gray-800 p-4 rounded-2xl border border-gray-200/80 dark:border-gray-700/80 shadow-xs">
+            <div class="flex flex-wrap items-center gap-2">
                 <button
                     @click="offsetDate(-1)"
-                    class="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 transition"
+                    class="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 transition cursor-pointer"
                     title="Previous Day"
                 >
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -106,7 +126,7 @@ const exportReport = (format = 'csv') => {
                 />
                 <button
                     @click="offsetDate(1)"
-                    class="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 transition"
+                    class="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 transition cursor-pointer"
                     title="Next Day"
                 >
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -115,14 +135,72 @@ const exportReport = (format = 'csv') => {
                 </button>
                 <button
                     @click="changeDate(new Date().toISOString().slice(0, 10))"
-                    class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 text-gray-700 dark:text-gray-200 transition"
+                    class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 text-gray-700 dark:text-gray-200 transition cursor-pointer"
                 >
                     Today
                 </button>
+
+                <!-- Staff / Cashier Filter -->
+                <div class="flex items-center gap-1.5 pl-2 sm:border-l border-gray-200 dark:border-gray-700">
+                    <label class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Staff:</label>
+                    <select
+                        :value="selectedStaffId || ''"
+                        @change="changeStaff($event.target.value)"
+                        class="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-bold text-gray-900 dark:text-white"
+                    >
+                        <option value="">All Staff</option>
+                        <option v-for="s in staffMembers" :key="s.id" :value="s.id">
+                            {{ s.name }} ({{ s.role }})
+                        </option>
+                    </select>
+                    <button
+                        v-if="selectedStaffId"
+                        type="button"
+                        @click="changeStaff(null)"
+                        class="px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 text-[11px] font-bold hover:bg-rose-100 transition cursor-pointer"
+                        title="Clear staff filter"
+                    >
+                        Clear
+                    </button>
+                </div>
             </div>
 
             <div class="text-xs text-gray-400 font-medium">
-                Business Day Audit for <span class="font-bold text-gray-800 dark:text-gray-200">{{ selectedDate }}</span>
+                Business Day Audit for
+                <span class="font-bold text-gray-800 dark:text-gray-200">{{ selectedDate }}</span>
+                <span v-if="activeStaff" class="ml-1.5 px-2 py-0.5 rounded-full bg-primary/10 text-primary dark:bg-secondary/20 dark:text-secondary-200 font-bold">
+                    Staff: {{ activeStaff.name }}
+                </span>
+            </div>
+        </div>
+
+        <!-- Staff Collections Breakdown (Click any staff to filter) -->
+        <div
+            v-if="report.payments_by_staff && report.payments_by_staff.length > 0"
+            class="bg-white dark:bg-gray-800 p-4 rounded-2xl border border-gray-200/80 dark:border-gray-700/80 shadow-xs space-y-2.5"
+        >
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    Collections by Staff / Cashier ({{ selectedDate }})
+                </h2>
+                <span class="text-[11px] text-gray-400">Click a staff member to filter</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button
+                    v-for="row in report.payments_by_staff"
+                    :key="row.staff_id ?? 'system'"
+                    type="button"
+                    :disabled="!row.staff_id"
+                    @click="row.staff_id && changeStaff(Number(selectedStaffId) === Number(row.staff_id) ? null : row.staff_id)"
+                    :class="Number(selectedStaffId) === Number(row.staff_id)
+                        ? 'bg-primary text-white border-primary shadow-xs'
+                        : 'bg-gray-50 dark:bg-gray-900/60 text-gray-800 dark:text-gray-200 border-gray-200 dark:border-gray-700 hover:border-primary/60'"
+                    class="px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition cursor-pointer disabled:cursor-default disabled:opacity-80"
+                >
+                    <span>{{ row.name }}</span>
+                    <span class="font-mono font-black">{{ formatNaira(row.total) }}</span>
+                    <span class="text-[10px] opacity-70">({{ row.count }})</span>
+                </button>
             </div>
         </div>
 

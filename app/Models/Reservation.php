@@ -22,8 +22,8 @@ class Reservation extends Model
     protected $casts = [
         'status' => ReservationStatusEnum::class,
         'source' => ReservationSourceEnum::class,
-        'arrival_date' => 'date',
-        'departure_date' => 'date',
+        'arrival_date' => 'date:Y-m-d',
+        'departure_date' => 'date:Y-m-d',
         'hold_expires_at' => 'datetime',
         'actual_check_in_at' => 'datetime',
         'actual_check_out_at' => 'datetime',
@@ -115,6 +115,29 @@ class Reservation extends Model
         }
 
         return $depStr === $todayStr && $nowLagos->hour >= 12;
+    }
+
+    /**
+     * A reservation can be cancelled before check-in (tentative/confirmed),
+     * or on the exact same calendar day of check-in (Africa/Lagos) for accidental check-ins.
+     * Once 1+ night has passed after check-in, staff must use Early Checkout or Check Out.
+     */
+    public function canBeCancelled(?Carbon $now = null): bool
+    {
+        if (in_array($this->status, [ReservationStatusEnum::Cancelled, ReservationStatusEnum::CheckedOut], true)) {
+            return false;
+        }
+
+        if ($this->status === ReservationStatusEnum::CheckedIn) {
+            $todayLagos = ($now ? $now->copy() : Carbon::now())->setTimezone('Africa/Lagos')->toDateString();
+            $checkInDate = $this->actual_check_in_at
+                ? Carbon::parse($this->actual_check_in_at)->setTimezone('Africa/Lagos')->toDateString()
+                : Carbon::parse($this->arrival_date)->toDateString();
+
+            return $todayLagos <= $checkInDate;
+        }
+
+        return true;
     }
 
     public function getNightsCountAttribute(): int

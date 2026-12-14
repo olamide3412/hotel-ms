@@ -22,6 +22,7 @@ use App\Http\Controllers\Payroll\PayslipController;
 use App\Http\Controllers\Reports\ReportController;
 use App\Http\Controllers\Pos\MenuManagementController;
 use App\Http\Controllers\Pos\PosController;
+use App\Http\Controllers\FrontDesk\FloorController;
 use App\Http\Controllers\FrontDesk\GuestController;
 use App\Http\Controllers\FrontDesk\ReservationController;
 use App\Http\Controllers\FrontDesk\RoomBoardController;
@@ -51,6 +52,7 @@ Route::get('/h/{hotel:slug}/menu', [PublicStorefrontController::class, 'menu'])-
 Route::prefix('api/public/{hotel:slug}')->name('public.api.')->group(function () {
     Route::get('/availability', [PublicBookingController::class, 'checkAvailability'])->name('availability');
     Route::post('/bookings', [PublicBookingController::class, 'store'])->name('bookings.store');
+    Route::post('/bookings/verify-payment', [PaymentGatewayController::class, 'verifyPublicCallback'])->name('bookings.verify-payment');
     Route::post('/lookup/reservation', [PublicBookingController::class, 'lookupReservation'])->name('lookup.reservation');
     Route::post('/lookup/receipts', [PublicBookingController::class, 'lookupReceipts'])->name('lookup.receipts');
     Route::post('/promo/validate', [PublicBookingController::class, 'validatePromo'])->name('promo.validate');
@@ -92,11 +94,19 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/rooms', [RoomController::class, 'store'])->name('rooms.store');
             Route::put('/rooms/{room}', [RoomController::class, 'update'])->name('rooms.update');
             Route::delete('/rooms/{room}', [RoomController::class, 'destroy'])->name('rooms.destroy');
+
+            // Floors Directory (branch-scoped dropdown options for rooms)
+            Route::post('/floors', [FloorController::class, 'store'])->name('floors.store');
+            Route::put('/floors/{floor}', [FloorController::class, 'update'])->name('floors.update');
+            Route::delete('/floors/{floor}', [FloorController::class, 'destroy'])->name('floors.destroy');
         });
 
-        // Room Types
+        // Room Types (Read-only view vs Manage create/edit)
+        Route::get('/room-types', [RoomTypeController::class, 'index'])
+            ->middleware('permission:room_types.view,room_types.manage')
+            ->name('room-types.index');
+
         Route::middleware('permission:room_types.manage')->group(function () {
-            Route::get('/room-types', [RoomTypeController::class, 'index'])->name('room-types.index');
             Route::post('/room-types', [RoomTypeController::class, 'store'])->name('room-types.store');
             Route::put('/room-types/{roomType}', [RoomTypeController::class, 'update'])->name('room-types.update');
         });
@@ -148,7 +158,6 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/folios/{folio}', [FolioController::class, 'show'])->name('folios.show');
             Route::post('/folios/{folio}/charges', [FolioController::class, 'addCharge'])->name('folios.charges.store');
             Route::post('/folios/{folio}/payments', [FolioController::class, 'addPayment'])->name('folios.payments.store');
-            Route::post('/folios/{folio}/items/{item}/void', [FolioController::class, 'voidItem'])->name('folios.items.void');
             Route::post('/folios/{folio}/close', [FolioController::class, 'close'])->name('folios.close');
             Route::post('/folios/{folio}/invoice', [FolioController::class, 'generateInvoice'])->name('folios.invoice');
             Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
@@ -168,6 +177,11 @@ Route::middleware(['auth'])->group(function () {
                 ->middleware('feature:refunds_discounts')
                 ->name('folios.refund');
         });
+
+        // Voiding posted folio charges requires explicit granular permission
+        Route::post('/folios/{folio}/items/{item}/void', [FolioController::class, 'voidItem'])
+            ->middleware('permission:folio.void_charges')
+            ->name('folios.items.void');
 
         Route::middleware(['permission:billing.reconciliation', 'feature:cashier_reconciliation'])->group(function () {
             Route::get('/reconciliation', [CashierReconciliationController::class, 'index'])->name('reconciliation.index');

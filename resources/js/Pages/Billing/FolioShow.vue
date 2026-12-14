@@ -1,10 +1,11 @@
 <script setup>
-import { ref } from 'vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { ref, computed } from 'vue';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { formatNaira } from '@/Utils/naira';
 import { useHotelFeatures } from '@/Composables/useHotelFeatures';
+import { usePermissions } from '@/Composables/usePermissions';
 import { useToast } from 'vue-toastification';
 
 defineOptions({ layout: AdminLayout });
@@ -17,8 +18,20 @@ const props = defineProps({
 });
 
 const toast = useToast();
+const page = usePage();
 const { hasFeature } = useHotelFeatures();
+const { can } = usePermissions();
 const gatewayLoading = ref(null);
+const isCancelledReservation = computed(() => props.folio.reservation?.status === 'cancelled');
+const canMutateBilling = computed(() => props.folio.status === 'open' && !isCancelledReservation.value);
+const canVoidCharges = computed(() => canMutateBilling.value && can('folio.void_charges'));
+const canIssueDiscountOrRefund = computed(() => {
+    const user = page.props.auth?.user;
+    if (!user) return false;
+    if (user.is_super_admin) return true;
+    const role = String(user.role || '').toLowerCase();
+    return ['super administrator', 'hotel manager', 'accountant'].includes(role);
+});
 
 const startOnlinePayment = async (gateway) => {
     const amountNaira = Number(props.metrics.balance || 0);
@@ -189,22 +202,29 @@ const activeTab = ref('items');
 
             <!-- Action Buttons -->
             <div class="flex flex-wrap items-center gap-2">
+                <span
+                    v-if="isCancelledReservation"
+                    class="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-extrabold flex items-center gap-1.5"
+                >
+                    <i class="fa-solid fa-ban"></i>
+                    <span>Reservation Cancelled &mdash; Billing Locked</span>
+                </span>
                 <button
-                    v-if="folio.status === 'open'"
+                    v-if="canMutateBilling"
                     @click="showChargeModal = true"
                     class="px-4 py-2.5 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center"
                 >
                     <i class="fa-solid fa-plus mr-1.5 text-amber-400"></i> Post Charge
                 </button>
                 <button
-                    v-if="folio.status === 'open'"
+                    v-if="canMutateBilling"
                     @click="showPaymentModal = true"
                     class="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center"
                 >
                     <i class="fa-solid fa-money-bill-wave mr-1.5"></i> Record Payment
                 </button>
                 <button
-                    v-if="folio.status === 'open' && !metrics.is_settled && hasFeature('paystack')"
+                    v-if="canMutateBilling && !metrics.is_settled && hasFeature('paystack')"
                     @click="startOnlinePayment('paystack')"
                     :disabled="gatewayLoading === 'paystack'"
                     class="px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center disabled:opacity-50"
@@ -213,7 +233,7 @@ const activeTab = ref('items');
                     {{ gatewayLoading === 'paystack' ? 'Initializing...' : 'Pay via Paystack' }}
                 </button>
                 <button
-                    v-if="folio.status === 'open' && !metrics.is_settled && hasFeature('flutterwave')"
+                    v-if="canMutateBilling && !metrics.is_settled && hasFeature('flutterwave')"
                     @click="startOnlinePayment('flutterwave')"
                     :disabled="gatewayLoading === 'flutterwave'"
                     class="px-4 py-2.5 bg-orange-500 hover:bg-orange-400 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center disabled:opacity-50"
@@ -222,16 +242,16 @@ const activeTab = ref('items');
                     {{ gatewayLoading === 'flutterwave' ? 'Initializing...' : 'Pay via Flutterwave' }}
                 </button>
                 <button
-                    v-if="folio.status === 'open' && hasFeature('refunds_discounts')"
+                    v-if="canMutateBilling && hasFeature('refunds_discounts') && canIssueDiscountOrRefund"
                     @click="applyQuickDiscount"
-                    class="px-3.5 py-2.5 bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 rounded-xl text-xs font-bold shadow-sm transition flex items-center"
+                    class="px-3.5 py-2.5 bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 rounded-xl text-xs font-bold shadow-sm transition flex items-center cursor-pointer"
                 >
                     <i class="fa-solid fa-tag mr-1.5"></i> Discount
                 </button>
                 <button
-                    v-if="hasFeature('refunds_discounts')"
+                    v-if="hasFeature('refunds_discounts') && canIssueDiscountOrRefund && Number(metrics.total_payments) > 0"
                     @click="issueQuickRefund"
-                    class="px-3.5 py-2.5 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-bold shadow-sm transition flex items-center"
+                    class="px-3.5 py-2.5 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-bold shadow-sm transition flex items-center cursor-pointer"
                 >
                     <i class="fa-solid fa-rotate-left mr-1.5"></i> Refund
                 </button>
@@ -242,7 +262,7 @@ const activeTab = ref('items');
                     <i class="fa-solid fa-file-invoice mr-1.5"></i> Generate Invoice
                 </button>
                 <button
-                    v-if="folio.status === 'open' && metrics.is_settled"
+                    v-if="canMutateBilling && metrics.is_settled"
                     @click="closeFolio"
                     class="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-bold shadow-sm transition flex items-center"
                 >
@@ -349,7 +369,7 @@ const activeTab = ref('items');
                                 <th class="py-3 px-3 text-right">Total Amount</th>
                                 <th class="py-3 px-3">Posted By</th>
                                 <th class="py-3 px-3 text-center">Status</th>
-                                <th class="py-3 px-3 text-right" v-if="folio.status === 'open'">Action</th>
+                                <th class="py-3 px-3 text-right" v-if="canVoidCharges">Action</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
@@ -401,7 +421,7 @@ const activeTab = ref('items');
                                     </span>
                                     <span v-else class="text-emerald-500 font-bold">✓</span>
                                 </td>
-                                <td class="py-3 px-3 text-right" v-if="folio.status === 'open'">
+                                <td class="py-3 px-3 text-right" v-if="canVoidCharges">
                                     <button
                                         v-if="!item.is_void"
                                         @click="openVoidModal(item)"

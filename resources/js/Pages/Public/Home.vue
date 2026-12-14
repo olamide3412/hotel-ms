@@ -52,19 +52,49 @@ onMounted(() => {
         }
     }, 5500);
 
-    // Detect Paystack / Flutterwave callback (?booked=RES-...) and show confirmation banner
+    // Detect Paystack / Flutterwave callback (?booked=RES-...&reference=PSK-... or tx_ref=FLW-...&transaction_id=...)
     const params = new URLSearchParams(window.location.search);
     const bookedRef = params.get('booked');
+    const gatewayStatus = (params.get('status') || '').toLowerCase();
+    const payRef = params.get('reference') || params.get('trxref') || params.get('tx_ref') || '';
+    const txId = params.get('transaction_id') || '';
+
     if (bookedRef) {
-        returnedBookingRef.value = bookedRef.trim();
         params.delete('booked');
         params.delete('trxref');
         params.delete('reference');
+        params.delete('tx_ref');
         params.delete('status');
         params.delete('transaction_id');
         const cleanQuery = params.toString();
         const cleanUrl = window.location.pathname + (cleanQuery ? `?${cleanQuery}` : '');
         window.history.replaceState({}, '', cleanUrl);
+
+        if (['cancelled', 'failed', 'error'].includes(gatewayStatus)) {
+            returnedBookingFailed.value = bookedRef.trim();
+            returnedBookingFailedMsg.value = 'Your online payment was cancelled or failed, so your booking is not confirmed.';
+        } else if (payRef || txId) {
+            // Verify payment directly with Paystack / Flutterwave server-to-server and record it immediately
+            verifyingPayment.value = true;
+            axios.post(route('public.api.bookings.verify-payment', props.hotel.slug), {
+                reference: payRef || null,
+                transaction_id: txId || null,
+            })
+                .then(({ data }) => {
+                    returnedBookingRef.value = data.reservation_number || bookedRef.trim();
+                    returnedBookingAmount.value = data.amount_paid ?? null;
+                    toast.success(data.message || 'Payment verified and booking confirmed!');
+                })
+                .catch((err) => {
+                    returnedBookingFailed.value = bookedRef.trim();
+                    returnedBookingFailedMsg.value = err.response?.data?.message || 'We could not verify your online payment. If you were debited, please contact reception with your receipt.';
+                })
+                .finally(() => {
+                    verifyingPayment.value = false;
+                });
+        } else {
+            returnedBookingRef.value = bookedRef.trim();
+        }
     }
 });
 onUnmounted(() => {
@@ -104,6 +134,10 @@ const filterGuests = ref(2);
 const availabilityMap = ref(null);
 const checkingAvailability = ref(false);
 const returnedBookingRef = ref('');
+const returnedBookingAmount = ref(null);
+const returnedBookingFailed = ref('');
+const returnedBookingFailedMsg = ref('');
+const verifyingPayment = ref(false);
 
 const copyReturnedRef = async () => {
     if (!returnedBookingRef.value) return;
@@ -197,12 +231,12 @@ const shareStorefront = () => {
         @open-cart="showCartDrawer = true"
     >
         <template #default="{ isDark }">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-14">
+            <div class="max-w-7xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 space-y-10 sm:space-y-14">
 
                 <!-- 1. HERO CARD -->
-                <section :class="isDark ? 'bg-[#13111c] border-white/10' : 'bg-white border-slate-200 shadow-lg'" class="rounded-3xl border overflow-hidden">
+                <section :class="isDark ? 'bg-[#13111c] border-white/10' : 'bg-white border-slate-200 shadow-lg'" class="rounded-2xl sm:rounded-3xl border overflow-hidden">
                     <!-- Top Carousel Banner -->
-                    <div class="relative h-56 sm:h-72 md:h-80 overflow-hidden">
+                    <div class="relative h-52 sm:h-72 md:h-80 overflow-hidden">
                         <template v-if="activeCoverPath">
                             <video
                                 v-if="isVideoSlide(activeCoverPath)"
@@ -252,11 +286,14 @@ const shareStorefront = () => {
                     </div>
 
                     <!-- Bottom 2-Column Identity & CTAs -->
-                    <div class="p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                        <div class="lg:col-span-7 space-y-3">
+                    <div class="p-4 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-center">
+                        <div class="lg:col-span-7 space-y-2.5 sm:space-y-3">
                             <div class="flex flex-wrap items-center gap-2">
-                                <h1 class="text-2xl sm:text-3xl font-black uppercase tracking-tight">{{ hotel.name }}</h1>
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                <h1 class="text-xl sm:text-3xl font-black uppercase tracking-tight leading-tight">{{ hotel.name }}</h1>
+                                <span
+                                    :class="isDark ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200'"
+                                    class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border"
+                                >
                                     Best Rate Guarantee · Instant Booking
                                 </span>
                             </div>
@@ -279,7 +316,7 @@ const shareStorefront = () => {
                                 <Link
                                     v-if="canOrderMenu"
                                     :href="route('storefront.branch.menu', hotel.slug)"
-                                    class="px-5 py-2.5 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white text-xs font-extrabold shadow-md transition"
+                                    class="flex-1 sm:flex-none text-center px-4 sm:px-5 py-2.5 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white text-xs font-extrabold shadow-md transition whitespace-nowrap"
                                 >
                                     View Menu
                                 </Link>
@@ -287,19 +324,21 @@ const shareStorefront = () => {
                                     type="button"
                                     @click="openBookingForRoom()"
                                     :class="isDark ? 'bg-[#1a1726] hover:bg-[#242034] border-white/15 text-white' : 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900'"
-                                    class="px-5 py-2.5 rounded-full border text-xs font-extrabold transition"
+                                    class="flex-1 sm:flex-none text-center px-4 sm:px-5 py-2.5 rounded-full border text-xs font-extrabold transition whitespace-nowrap cursor-pointer"
                                 >
                                     Book A Room
                                 </button>
-                                <a :href="`tel:${hotel.phone}`" :class="isDark ? 'bg-[#1a1726] border-white/10' : 'bg-slate-100 border-slate-200'" class="w-9 h-9 rounded-full border flex items-center justify-center hover:text-[#d10e1e] transition" title="Call">
-                                    <i class="fa-solid fa-phone text-xs"></i>
-                                </a>
-                                <a v-if="whatsappNumber" :href="`https://wa.me/${whatsappNumber}`" target="_blank" :class="isDark ? 'bg-[#1a1726] border-white/10' : 'bg-slate-100 border-slate-200'" class="w-9 h-9 rounded-full border flex items-center justify-center hover:text-emerald-400 transition" title="WhatsApp">
-                                    <i class="fa-brands fa-whatsapp text-sm"></i>
-                                </a>
-                                <button type="button" @click="shareStorefront" :class="isDark ? 'bg-[#1a1726] border-white/10' : 'bg-slate-100 border-slate-200'" class="w-9 h-9 rounded-full border flex items-center justify-center hover:text-[#d10e1e] transition" title="Share">
-                                    <i class="fa-solid fa-share-nodes text-xs"></i>
-                                </button>
+                                <div class="flex items-center gap-1.5">
+                                    <a :href="`tel:${hotel.phone}`" :class="isDark ? 'bg-[#1a1726] border-white/10' : 'bg-slate-100 border-slate-200'" class="w-9 h-9 rounded-full border flex items-center justify-center hover:text-[#d10e1e] transition shrink-0" title="Call">
+                                        <i class="fa-solid fa-phone text-xs"></i>
+                                    </a>
+                                    <a v-if="whatsappNumber" :href="`https://wa.me/${whatsappNumber}`" target="_blank" :class="isDark ? 'bg-[#1a1726] border-white/10' : 'bg-slate-100 border-slate-200'" class="w-9 h-9 rounded-full border flex items-center justify-center hover:text-emerald-400 transition shrink-0" title="WhatsApp">
+                                        <i class="fa-brands fa-whatsapp text-sm"></i>
+                                    </a>
+                                    <button type="button" @click="shareStorefront" :class="isDark ? 'bg-[#1a1726] border-white/10' : 'bg-slate-100 border-slate-200'" class="w-9 h-9 rounded-full border flex items-center justify-center hover:text-[#d10e1e] transition shrink-0 cursor-pointer" title="Share">
+                                        <i class="fa-solid fa-share-nodes text-xs"></i>
+                                    </button>
+                                </div>
                             </div>
 
                             <!-- Live Search + QR Scan Bar -->
@@ -310,7 +349,7 @@ const shareStorefront = () => {
                                         v-model="searchQuery"
                                         type="text"
                                         placeholder="Search dishes, drinks, or hotel services..."
-                                        :class="isDark ? 'bg-[#0b0a12] border-white/10 text-white placeholder-white/40' : 'bg-slate-50 border-slate-200 text-slate-900'"
+                                        :class="isDark ? 'bg-[#0b0a12] border-white/10 text-white placeholder-white/40' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'"
                                         class="w-full pl-9 pr-16 py-2.5 rounded-full border text-xs focus:outline-none focus:ring-2 focus:ring-[#b3000f]"
                                     />
                                     <button type="submit" class="absolute right-1.5 top-1.5 px-3 py-1 rounded-full bg-[#b3000f] text-white text-[11px] font-bold">
@@ -341,19 +380,48 @@ const shareStorefront = () => {
                             <h2 class="text-2xl sm:text-3xl font-black mt-0.5">Suites &amp; Guest Rooms</h2>
                         </div>
 
-                        <!-- Compact Live Availability Filter Bar -->
-                        <div :class="isDark ? 'bg-[#13111c] border-white/10' : 'bg-white border-slate-200'" class="p-2.5 rounded-2xl border flex flex-wrap items-center gap-2 text-xs">
-                            <input v-model="filterArrival" :min="today" :max="maxCheckInDate || undefined" type="date" :class="isDark ? 'bg-[#1a1726] border-white/10 text-white' : 'bg-slate-50 border-slate-200'" class="px-2.5 py-1.5 rounded-xl border text-xs" />
-                            <span class="opacity-40">&rarr;</span>
-                            <input v-model="filterDeparture" :min="filterArrival" :max="maxCheckOutDate || undefined" type="date" :class="isDark ? 'bg-[#1a1726] border-white/10 text-white' : 'bg-slate-50 border-slate-200'" class="px-2.5 py-1.5 rounded-xl border text-xs" />
-                            <select v-model.number="filterGuests" :class="isDark ? 'bg-[#1a1726] border-white/10 text-white' : 'bg-slate-50 border-slate-200'" class="px-2.5 py-1.5 rounded-xl border text-xs">
+                        <!-- Compact Live Availability Filter Bar (Clean 2x2 grid on mobile, inline bar on sm+) -->
+                        <div
+                            :class="isDark ? 'bg-[#13111c] border-white/10' : 'bg-white border-slate-200 shadow-xs'"
+                            class="w-full md:w-auto p-3 sm:p-2.5 rounded-2xl border grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 text-xs"
+                        >
+                            <div class="min-w-0">
+                                <span class="block sm:hidden text-[10px] font-bold uppercase opacity-55 mb-0.5">Check-In</span>
+                                <input
+                                    v-model="filterArrival"
+                                    :min="today"
+                                    :max="maxCheckInDate || undefined"
+                                    type="date"
+                                    :style="{ colorScheme: isDark ? 'dark' : 'light' }"
+                                    :class="isDark ? 'bg-[#1a1726] border-white/10 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'"
+                                    class="w-full sm:w-auto px-2.5 py-2 sm:py-1.5 rounded-xl border text-xs font-medium"
+                                />
+                            </div>
+                            <span :class="isDark ? 'text-white/40' : 'text-slate-400'" class="hidden sm:inline">&rarr;</span>
+                            <div class="min-w-0">
+                                <span class="block sm:hidden text-[10px] font-bold uppercase opacity-55 mb-0.5">Check-Out</span>
+                                <input
+                                    v-model="filterDeparture"
+                                    :min="filterArrival"
+                                    :max="maxCheckOutDate || undefined"
+                                    type="date"
+                                    :style="{ colorScheme: isDark ? 'dark' : 'light' }"
+                                    :class="isDark ? 'bg-[#1a1726] border-white/10 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'"
+                                    class="w-full sm:w-auto px-2.5 py-2 sm:py-1.5 rounded-xl border text-xs font-medium"
+                                />
+                            </div>
+                            <select
+                                v-model.number="filterGuests"
+                                :class="isDark ? 'bg-[#1a1726] border-white/10 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'"
+                                class="w-full sm:w-auto px-2.5 py-2 sm:py-1.5 rounded-xl border text-xs font-medium"
+                            >
                                 <option v-for="g in 10" :key="g" :value="g">{{ g }} {{ g === 1 ? 'Guest' : 'Guests' }}</option>
                             </select>
                             <button
                                 type="button"
                                 @click="checkDatesAvailability"
                                 :disabled="checkingAvailability"
-                                class="px-4 py-1.5 rounded-xl bg-[#b3000f] hover:bg-[#d10e1e] text-white font-bold transition disabled:opacity-50"
+                                class="w-full sm:w-auto px-4 py-2 sm:py-1.5 rounded-xl bg-[#b3000f] hover:bg-[#d10e1e] text-white font-bold transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
                             >
                                 {{ checkingAvailability ? 'Checking...' : 'Check Availability' }}
                             </button>
@@ -506,7 +574,10 @@ const shareStorefront = () => {
                                         {{ outlet.description || `Explore ${outlet.categories_count || 0} curated categories and services.` }}
                                     </p>
                                 </div>
-                                <div class="text-[11px] font-bold text-primary flex items-center justify-between pt-2 border-t border-white/10">
+                                <div
+                                    :class="isDark ? 'border-white/10' : 'border-slate-100'"
+                                    class="text-[11px] font-bold text-primary flex items-center justify-between pt-2 border-t"
+                                >
                                     <span>{{ outlet.categories_count || 0 }} {{ outlet.categories_count === 1 ? 'Category' : 'Categories' }}</span>
                                     <span class="group-hover:translate-x-0.5 transition">Explore &rarr;</span>
                                 </div>
@@ -527,25 +598,25 @@ const shareStorefront = () => {
                         </Link>
                     </div>
 
-                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
                         <div
                             v-for="item in featuredItems"
                             :key="item.id"
                             :class="isDark ? 'bg-[#13111c] border-white/10' : 'bg-white border-slate-200 shadow-xs'"
-                            class="p-4 rounded-2xl border flex flex-col justify-between gap-3"
+                            class="p-3 sm:p-4 rounded-2xl border flex flex-col justify-between gap-2.5 sm:gap-3 min-w-0"
                         >
-                            <div>
-                                <span class="text-[10px] font-bold uppercase tracking-wider opacity-50">
+                            <div class="min-w-0">
+                                <span class="text-[10px] font-bold uppercase tracking-wider opacity-50 block truncate">
                                     {{ item.category?.name || 'Menu' }}
                                 </span>
-                                <h3 class="text-sm font-extrabold mt-0.5 leading-snug">{{ item.name }}</h3>
+                                <h3 class="text-xs sm:text-sm font-extrabold mt-0.5 leading-snug line-clamp-2">{{ item.name }}</h3>
                             </div>
-                            <div class="flex items-center justify-between pt-2">
-                                <span class="text-sm font-black text-[#e11d2e] font-mono">{{ formatNaira(item.price) }}</span>
+                            <div class="flex items-center justify-between gap-1 pt-2">
+                                <span class="text-xs sm:text-sm font-black text-[#e11d2e] font-mono truncate">{{ formatNaira(item.price) }}</span>
                                 <button
                                     type="button"
                                     @click="quickAddProduct(item)"
-                                    class="w-8 h-8 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white flex items-center justify-center text-xs shadow transition"
+                                    class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white flex items-center justify-center text-xs shadow transition shrink-0 cursor-pointer"
                                     title="Add to cart"
                                 >
                                     <i class="fa-solid fa-plus"></i>
@@ -603,6 +674,22 @@ const shareStorefront = () => {
         @scanned="onQrScanned"
     />
 
+    <!-- Verifying Online Payment Spinner Modal -->
+    <div
+        v-if="verifyingPayment"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+    >
+        <div class="bg-[#13111c] text-[#ecebf6] border border-white/10 rounded-3xl max-w-sm w-full p-6 text-center space-y-3 shadow-2xl">
+            <div class="w-14 h-14 mx-auto rounded-full bg-primary/20 text-primary flex items-center justify-center text-2xl">
+                <i class="fa-solid fa-spinner fa-spin"></i>
+            </div>
+            <h3 class="text-lg font-black text-white">Verifying Payment...</h3>
+            <p class="text-xs text-[#cbc8dc]">
+                Please wait while we confirm your payment and update your reservation.
+            </p>
+        </div>
+    </div>
+
     <!-- Payment Gateway Return Confirmation Modal (?booked=RES-...) -->
     <div
         v-if="returnedBookingRef"
@@ -616,7 +703,9 @@ const shareStorefront = () => {
             <div class="space-y-1">
                 <h3 class="text-xl font-black text-white">Booking Confirmed!</h3>
                 <p class="text-xs text-[#cbc8dc]">
-                    Thank you for booking with <strong>{{ hotel.name }}</strong>. Keep your reference below to check in smoothly at reception.
+                    Thank you for booking with <strong>{{ hotel.name }}</strong>.
+                    <span v-if="returnedBookingAmount">Your payment of <strong class="text-emerald-400">{{ formatNaira(returnedBookingAmount) }}</strong> has been recorded.</span>
+                    Keep your reference below to check in smoothly at reception.
                 </p>
             </div>
             <div class="bg-[#1a1726] border border-white/10 rounded-2xl p-4 flex items-center justify-between gap-2 text-xs">
@@ -646,6 +735,41 @@ const shareStorefront = () => {
                     class="px-6 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition cursor-pointer"
                 >
                     Done
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment Gateway Failed / Cancelled Return Modal -->
+    <div
+        v-if="returnedBookingFailed"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        @click.self="returnedBookingFailed = ''"
+    >
+        <div class="bg-[#13111c] text-[#ecebf6] border border-rose-500/40 rounded-3xl max-w-md w-full p-6 text-center space-y-4 shadow-2xl">
+            <div class="w-16 h-16 mx-auto rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center text-3xl">
+                <i class="fa-solid fa-circle-xmark"></i>
+            </div>
+            <div class="space-y-1">
+                <h3 class="text-xl font-black text-white">Payment Not Completed</h3>
+                <p class="text-xs text-[#cbc8dc]">
+                    {{ returnedBookingFailedMsg || 'Your online payment was cancelled or failed, so your booking is not confirmed. Unpaid holds are automatically released if not completed.' }}
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <button
+                    type="button"
+                    @click="returnedBookingFailed = ''; openBookingForRoom()"
+                    class="px-5 py-2.5 rounded-full bg-primary hover:bg-primary-dark text-white text-xs font-black transition cursor-pointer"
+                >
+                    Try Booking Again
+                </button>
+                <button
+                    type="button"
+                    @click="returnedBookingFailed = ''"
+                    class="px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold transition cursor-pointer"
+                >
+                    Close
                 </button>
             </div>
         </div>

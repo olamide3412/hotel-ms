@@ -200,3 +200,68 @@ it('settles flutterwave webhook using .env secret_hash, rejects currency or tena
 
     expect(Payment::where('reference', 'FLW-ENV-UNIQUE-01')->count())->toBe(1);
 });
+
+it('verifies Paystack callback server-to-server, records payment immediately, confirms reservation, and stays idempotent with webhooks', function () {
+    \Illuminate\Support\Facades\Mail::fake();
+    $ctx = setupWebhookFixtures();
+    $secret = 'sk_test_callback_verify_999';
+    config(['services.paystack.secret_key' => $secret]);
+
+    $ref = "PSK-{$ctx['hotel']->id}-FOL{$ctx['folio']->id}-CB01";
+
+    \Illuminate\Support\Facades\Http::fake([
+        'https://api.paystack.co/transaction/verify/*' => \Illuminate\Support\Facades\Http::response([
+            'status' => true,
+            'message' => 'Verification successful',
+            'data' => [
+                'status' => 'success',
+                'reference' => $ref,
+                'amount' => 5000000, // ₦50,000 in kobo
+                'currency' => 'NGN',
+                'metadata' => [
+                    'hotel_id' => $ctx['hotel']->id,
+                    'folio_id' => $ctx['folio']->id,
+                ],
+            ],
+        ], 200),
+    ]);
+
+    // 1. Guest returns from Paystack -> callback verifies & records payment immediately
+    $this->postJson(route('public.api.bookings.verify-payment', $ctx['hotel']->slug), [
+        'reference' => $ref,
+    ])
+        ->assertOk()
+        ->assertJsonPath('status', 'paid')
+        ->assertJsonPath('already_settled', false)
+        ->assertJsonPath('amount_paid', 50000);
+
+    expect(Payment::withoutGlobalScopes()->where('reference', $ref)->count())->toBe(1);
+    expect($ctx['reservation']->fresh()->status)->toBe(ReservationStatusEnum::Confirmed);
+    expect($ctx['reservation']->fresh()->hold_expires_at)->toBeNull();
+    \Illuminate\Support\Facades\Mail::assertQueued(\App\Mail\BookingConfirmationMail::class, 1);
+
+    // 2. Subsequent Paystack webhook for the exact same reference is safely ignored (no duplicate payment!)
+    $webhookPayload = [
+        'event' => 'charge.success',
+        'data' => [
+            'reference' => $ref,
+            'amount' => 5000000,
+            'currency' => 'NGN',
+            'metadata' => [
+                'hotel_id' => $ctx['hotel']->id,
+                'folio_id' => $ctx['folio']->id,
+            ],
+        ],
+    ];
+    $raw = json_encode($webhookPayload);
+    $sig = hash_hmac('sha512', $raw, $secret);
+
+    $this->call('POST', route('webhooks.paystack'), [], [], [], [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_PAYSTACK_SIGNATURE' => $sig,
+    ], $raw)
+        ->assertOk()
+        ->assertJson(['status' => 'duplicate']);
+
+    expect(Payment::withoutGlobalScopes()->where('reference', $ref)->count())->toBe(1);
+});

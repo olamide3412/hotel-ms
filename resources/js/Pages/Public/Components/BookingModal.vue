@@ -95,7 +95,13 @@ const applyPromoCode = async () => {
 // Payment method
 const hasPaystack = computed(() => props.hotel.features?.paystack !== false);
 const hasFlutterwave = computed(() => props.hotel.features?.flutterwave !== false);
-const paymentOption = ref(hasPaystack.value ? 'paystack' : (hasFlutterwave.value ? 'flutterwave' : 'pay_at_hotel'));
+const hasPayAtReception = computed(() => props.hotel.features?.pay_at_reception !== false);
+const hasAnyPaymentOption = computed(() => hasPaystack.value || hasFlutterwave.value || hasPayAtReception.value);
+const paymentOption = ref(
+    hasPaystack.value
+        ? 'paystack'
+        : (hasFlutterwave.value ? 'flutterwave' : (hasPayAtReception.value ? 'pay_at_hotel' : ''))
+);
 
 // Calendar availability
 const calendarMonth = ref(today.slice(0, 7));
@@ -351,14 +357,18 @@ const resetBookingSelection = () => {
     refundAccountName.value = '';
     promoCodeInput.value = '';
     appliedPromo.value = null;
+    bookingError.value = '';
     toast.info('Selection reset.');
 };
+
+const bookingError = ref('');
 
 const submitBooking = async () => {
     if (!selectedRoomTypeId.value) {
         toast.error('Please select a room type.');
         return;
     }
+    bookingError.value = '';
     submitting.value = true;
     try {
         const { data } = await axios.post(route('public.api.bookings.store', props.hotel.slug), {
@@ -390,7 +400,9 @@ const submitBooking = async () => {
         bookingSuccess.value = data;
         toast.success(data.message || `Reservation ${data.reservation_number} confirmed!`);
     } catch (err) {
-        toast.error(err.response?.data?.message || err.response?.data?.error || 'Could not complete reservation.');
+        const errMsg = err.response?.data?.message || err.response?.data?.error || 'Booking failed: Could not complete reservation. Your booking was not placed.';
+        bookingError.value = errMsg;
+        toast.error(errMsg);
         if (err.response?.status === 422) {
             fetchBookedDates();
         }
@@ -803,11 +815,11 @@ const submitBooking = async () => {
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                         <div>
                             <label class="block text-[10px] uppercase opacity-60 mb-1">Check-In</label>
-                            <input v-model="arrivalDate" :min="today" :max="maxCheckInDate || undefined" type="date" required class="w-full px-3 py-2 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
+                            <input v-model="arrivalDate" :min="today" :max="maxCheckInDate || undefined" type="date" required style="color-scheme: dark" class="w-full px-3 py-2 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
                         </div>
                         <div>
                             <label class="block text-[10px] uppercase opacity-60 mb-1">Check-Out</label>
-                            <input v-model="departureDate" :min="arrivalDate" :max="maxCheckOutDate || undefined" type="date" required class="w-full px-3 py-2 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
+                            <input v-model="departureDate" :min="arrivalDate" :max="maxCheckOutDate || undefined" type="date" required style="color-scheme: dark" class="w-full px-3 py-2 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
                         </div>
                         <div>
                             <label class="block text-[10px] uppercase opacity-60 mb-1">Adults</label>
@@ -913,13 +925,20 @@ const submitBooking = async () => {
                             ⚡ Pay via Flutterwave
                         </button>
                         <button
+                            v-if="hasPayAtReception"
                             type="button"
                             @click="paymentOption = 'pay_at_hotel'"
                             :class="paymentOption === 'pay_at_hotel' ? 'border-[#d10e1e] bg-[#b3000f]/15 text-white' : 'border-white/10 bg-[#1a1726] text-[#cbc8dc]'"
-                            class="p-3 rounded-xl border font-bold text-center transition"
+                            class="p-3 rounded-xl border font-bold text-center transition cursor-pointer"
                         >
                             🏨 Pay at Reception
                         </button>
+                    </div>
+                    <div
+                        v-if="!hasAnyPaymentOption"
+                        class="p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-200 text-xs font-semibold"
+                    >
+                        No online payment options are currently enabled for this hotel. Please contact reception to book.
                     </div>
                 </div>
 
@@ -965,6 +984,32 @@ const submitBooking = async () => {
                 </div>
             </form>
 
+            <!-- Prominent Booking Failed Banner (always visible above footer when payment/booking fails) -->
+            <div
+                v-if="!bookingSuccess && bookingError"
+                class="px-5 py-3 bg-rose-950/90 border-t border-rose-500/40 text-rose-100 flex items-start justify-between gap-3 text-xs shrink-0"
+            >
+                <div class="flex items-start gap-2.5 min-w-0">
+                    <i class="fa-solid fa-circle-xmark text-rose-400 text-base mt-0.5 shrink-0"></i>
+                    <div class="space-y-0.5">
+                        <div class="font-black uppercase tracking-wider text-[11px] text-rose-300">
+                            Booking Failed &mdash; Reservation Not Placed
+                        </div>
+                        <p class="text-[11px] leading-relaxed text-rose-100/90">
+                            {{ bookingError }}
+                        </p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    @click="bookingError = ''"
+                    class="text-rose-300 hover:text-white p-1 shrink-0 cursor-pointer"
+                    title="Dismiss error"
+                >
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
             <!-- Always-Visible Sticky Summary Bar -->
             <div
                 v-if="!bookingSuccess"
@@ -982,7 +1027,7 @@ const submitBooking = async () => {
                 <button
                     type="submit"
                     form="publicBookingForm"
-                    :disabled="submitting || availableCount === 0 || conflictingDates.length > 0 || isBeyondAdvanceLimit || isBeyondMaxNights"
+                    :disabled="submitting || !hasAnyPaymentOption || !paymentOption || availableCount === 0 || conflictingDates.length > 0 || isBeyondAdvanceLimit || isBeyondMaxNights"
                     class="px-6 py-3 rounded-full bg-primary hover:bg-primary-dark text-white font-black text-xs uppercase tracking-wider shadow-lg transition disabled:opacity-40 disabled:cursor-not-allowed shrink-0 cursor-pointer"
                 >
                     {{

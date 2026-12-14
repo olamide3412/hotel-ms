@@ -89,7 +89,7 @@ const canOrderMenu = computed(() => props.hotel.features?.online_menu_ordering !
 </script>
 
 <template>
-    <div :class="isDark ? 'bg-[#0b0a12] text-[#ecebf6]' : 'bg-slate-50 text-slate-900'" class="min-h-screen flex flex-col transition-colors duration-200 font-sans">
+    <div :class="isDark ? 'bg-[#0b0a12] text-[#ecebf6]' : 'bg-slate-50 text-slate-900'" class="min-h-screen flex flex-col overflow-x-clip transition-colors duration-200 font-sans">
         <FlashMessages />
 
         <!-- Sticky Storefront Navbar -->
@@ -97,26 +97,26 @@ const canOrderMenu = computed(() => props.hotel.features?.online_menu_ordering !
             :class="isDark ? 'bg-[#0b0a12]/90 border-white/10' : 'bg-white/90 border-slate-200'"
             class="sticky top-0 z-40 backdrop-blur-md border-b"
         >
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div class="max-w-7xl mx-auto px-3.5 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
                 <!-- Left: Logo + Name + Location Switcher Pill -->
-                <div class="flex items-center gap-3 min-w-0">
-                    <Link :href="route('storefront.branch', hotel.slug)" class="flex items-center gap-2.5 shrink-0">
-                        <div class="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center font-black text-sm shadow-md overflow-hidden">
+                <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+                    <Link :href="route('storefront.branch', hotel.slug)" class="flex items-center gap-2 shrink-0 min-w-0">
+                        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-primary text-white flex items-center justify-center font-black text-sm shadow-md overflow-hidden shrink-0">
                             <img v-if="hotel.logo_path" :src="`/storage/${hotel.logo_path}`" :alt="hotel.name" class="w-full h-full object-cover" />
                             <i v-else class="fa-solid fa-hotel"></i>
                         </div>
-                        <span class="font-black tracking-tight text-sm sm:text-base uppercase truncate max-w-[160px] sm:max-w-[220px]">
+                        <span class="font-black tracking-tight text-xs sm:text-base uppercase truncate max-w-[115px] sm:max-w-[220px]">
                             {{ hotel.name }}
                         </span>
                     </Link>
 
                     <!-- Sleek Location Switcher Pill (Only when 2+ active branches exist) -->
-                    <div v-if="branches.length > 1" class="relative">
+                    <div v-if="branches.length > 1" class="relative shrink-0">
                         <button
                             type="button"
                             @click="showBranchMenu = !showBranchMenu"
                             :class="isDark ? 'bg-[#1a1726] hover:bg-[#231f33] border-white/10 text-[#ecebf6]' : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-800'"
-                            class="px-3 py-1.5 rounded-full text-xs font-bold border flex items-center gap-1.5 transition"
+                            class="px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-bold border flex items-center gap-1.5 transition cursor-pointer"
                         >
                             <i class="fa-solid fa-location-dot text-primary text-[11px]"></i>
                             <span class="hidden md:inline max-w-[140px] truncate">{{ hotel.name }}</span>
@@ -127,7 +127,7 @@ const canOrderMenu = computed(() => props.hotel.features?.online_menu_ordering !
                         <div
                             v-if="showBranchMenu"
                             :class="isDark ? 'bg-[#13111c] border-white/10 text-[#ecebf6]' : 'bg-white border-slate-200 text-slate-900'"
-                            class="absolute left-0 mt-2 w-64 rounded-2xl border shadow-2xl p-1.5 z-50"
+                            class="absolute right-0 sm:right-auto sm:left-0 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border shadow-2xl p-1.5 z-50"
                         >
                             <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider opacity-50">Select Hotel Branch</div>
                             <button
@@ -224,10 +224,10 @@ const canOrderMenu = computed(() => props.hotel.features?.online_menu_ordering !
 
             <!-- Mobile Drawer -->
             <div v-if="showMobileMenu" :class="isDark ? 'bg-[#13111c] border-white/10' : 'bg-white border-slate-200'" class="md:hidden border-t px-4 py-3 space-y-2 text-xs font-bold">
-                <Link v-if="canOrderMenu" :href="route('storefront.branch.menu', hotel.slug)" class="block py-2 px-3 rounded-xl hover:bg-white/5">View Menu &amp; Services</Link>
+                <Link v-if="canOrderMenu" :href="route('storefront.branch.menu', hotel.slug)" :class="isDark ? 'hover:bg-white/5' : 'hover:bg-slate-100'" class="block py-2 px-3 rounded-xl transition">View Menu &amp; Services</Link>
                 <button type="button" @click="showMobileMenu = false; emit('open-booking')" class="w-full text-left py-2.5 px-3 rounded-xl bg-primary text-white">Book A Room</button>
-                <button type="button" @click="showMobileMenu = false; emit('open-reservation-lookup')" class="w-full text-left py-2 px-3 rounded-xl hover:bg-white/5">My Reservation</button>
-                <button type="button" @click="showMobileMenu = false; emit('open-receipt-lookup')" class="w-full text-left py-2 px-3 rounded-xl hover:bg-white/5">Find My Receipt</button>
+                <button type="button" @click="showMobileMenu = false; emit('open-reservation-lookup')" :class="isDark ? 'hover:bg-white/5' : 'hover:bg-slate-100'" class="w-full text-left py-2 px-3 rounded-xl transition">My Reservation</button>
+                <button type="button" @click="showMobileMenu = false; emit('open-receipt-lookup')" :class="isDark ? 'hover:bg-white/5' : 'hover:bg-slate-100'" class="w-full text-left py-2 px-3 rounded-xl transition">Find My Receipt</button>
             </div>
         </header>
 
@@ -237,8 +237,8 @@ const canOrderMenu = computed(() => props.hotel.features?.online_menu_ordering !
         </main>
 
         <!-- Compact Storefront Visit Footer -->
-        <footer :class="isDark ? 'bg-[#13111c] border-white/10' : 'bg-white border-slate-200'" class="border-t mt-16">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 py-10">
+        <footer :class="isDark ? 'bg-[#13111c] border-white/10' : 'bg-white border-slate-200'" class="border-t mt-12 sm:mt-16">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-20 sm:py-10">
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                     <div class="lg:col-span-5 space-y-3">
                         <div class="flex items-center gap-3">
@@ -287,7 +287,7 @@ const canOrderMenu = computed(() => props.hotel.features?.online_menu_ordering !
                                     <div class="text-[10px] uppercase font-bold opacity-50">WhatsApp Concierge</div>
                                     <div class="font-bold truncate mt-0.5">+{{ whatsappNumber }}</div>
                                 </div>
-                                <span class="text-emerald-500 font-bold shrink-0">Chat &rsaquo;</span>
+                                <span :class="isDark ? 'text-emerald-400' : 'text-emerald-600'" class="font-bold shrink-0">Chat &rsaquo;</span>
                             </a>
                             <a :href="`mailto:${hotel.email}`" :class="isDark ? 'bg-[#1a1726] border-white/10 hover:border-[#b3000f]' : 'bg-slate-50 border-slate-200 hover:border-[#b3000f]'" class="p-4 rounded-2xl border flex items-center justify-between gap-3 transition">
                                 <div class="min-w-0">
@@ -312,7 +312,7 @@ const canOrderMenu = computed(() => props.hotel.features?.online_menu_ordering !
             v-if="canOrderMenu"
             type="button"
             @click="emit('open-cart')"
-            class="fixed bottom-6 right-6 z-40 w-14 h-14 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white shadow-2xl flex items-center justify-center transition transform hover:scale-105"
+            class="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#b3000f] hover:bg-[#d10e1e] text-white shadow-2xl flex items-center justify-center transition transform hover:scale-105 cursor-pointer"
             title="Open Order Cart"
         >
             <i class="fa-solid fa-bag-shopping text-lg"></i>

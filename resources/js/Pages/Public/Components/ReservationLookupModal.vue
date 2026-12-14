@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import axios from 'axios';
 import { formatNaira } from '@/Utils/naira';
+import { formatDate } from '@/Utils/date';
 import { useToast } from 'vue-toastification';
 
 const props = defineProps({ hotel: { type: Object, required: true } });
@@ -59,8 +60,8 @@ const lookup = async () => {
                 <div class="grid grid-cols-2 gap-2 text-[11px]">
                     <div><span class="opacity-50 block">Guest</span><strong>{{ result.guest_name }}</strong></div>
                     <div><span class="opacity-50 block">Room</span><strong>{{ result.room_type }} {{ result.room_number ? `(#${result.room_number})` : '' }}</strong></div>
-                    <div><span class="opacity-50 block">Check-In</span><strong>{{ result.arrival_date }}</strong></div>
-                    <div><span class="opacity-50 block">Check-Out</span><strong>{{ result.departure_date }}</strong></div>
+                    <div><span class="opacity-50 block">Check-In</span><strong>{{ formatDate(result.arrival_date) }}</strong></div>
+                    <div><span class="opacity-50 block">Check-Out</span><strong>{{ formatDate(result.departure_date) }}</strong></div>
                 </div>
                 <div v-if="result.folio" class="pt-2 border-t border-white/10 space-y-1">
                     <div class="flex justify-between"><span class="opacity-60">Total Charges:</span><span class="font-mono">{{ formatNaira(result.folio.total_charges) }}</span></div>

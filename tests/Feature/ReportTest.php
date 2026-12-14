@@ -232,3 +232,51 @@ test('renders audit logs and filters by activity text', function () {
             ->has('logs.data', 1)
     );
 });
+
+test('filters daily revenue and settlement report by staff member', function () {
+    $hotel = Hotel::first();
+    $admin = User::where('email', 'admin@hotelms.com')->first();
+    $cashierA = User::factory()->create(['name' => 'Cashier Ada', 'role' => 'front desk', 'current_hotel_id' => $hotel->id, 'status' => 'enable']);
+    $cashierB = User::factory()->create(['name' => 'Cashier Musa', 'role' => 'front desk', 'current_hotel_id' => $hotel->id, 'status' => 'enable']);
+
+    $guest = Guest::first();
+    $folio = Folio::create([
+        'hotel_id' => $hotel->id,
+        'guest_id' => $guest->id,
+        'folio_number' => 'FOL-STAFF-TEST',
+        'status' => 'open',
+        'opened_at' => now(),
+    ]);
+
+    Payment::create([
+        'hotel_id' => $hotel->id,
+        'folio_id' => $folio->id,
+        'payment_number' => 'PAY-STAFF-A',
+        'method' => 'cash',
+        'amount' => 30000,
+        'received_by' => $cashierA->id,
+        'received_at' => now(),
+    ]);
+
+    Payment::create([
+        'hotel_id' => $hotel->id,
+        'folio_id' => $folio->id,
+        'payment_number' => 'PAY-STAFF-B',
+        'method' => 'bank_transfer',
+        'amount' => 45000,
+        'received_by' => $cashierB->id,
+        'received_at' => now(),
+    ]);
+
+    $today = Carbon::today()->toDateString();
+
+    // Filtered to Cashier Ada -> only 30,000 collected
+    $this->actingAs($admin)
+        ->get(route('reports.dailyRevenue', ['date' => $today, 'staff_id' => $cashierA->id]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('selectedStaffId', $cashierA->id)
+            ->where('report.summary.total_collected', '30000.00')
+            ->has('staffMembers')
+        );
+});

@@ -18,10 +18,12 @@ class PermissionCatalog
             'reservations.manage'   => 'Create, edit, check-in, check-out, extend, and cancel reservations',
             'reservations.move_room'=> 'Move or transfer a guest reservation to another available room',
             'guests.manage'        => 'View, create, and update guest profiles',
-            'room_types.manage'     => 'Manage room types, nightly rates, amenities, and room photos',
+            'room_types.view'       => 'View room types, standard nightly rates, amenities, and photos (read-only)',
+            'room_types.manage'     => 'Create and edit room types, nightly rates, amenities, and room photos',
             'rooms.manage'          => 'Manage physical room inventory and room statuses',
             'rooms.override_status' => 'Manually override Occupied rooms and set Out of Service status on the Room Board',
             'folio.manage'          => 'Post folio charges, record payments, apply discounts, and print invoices',
+            'folio.void_charges'    => 'Void posted folio charges and line items',
         ],
         'POS & Kitchen' => [
             'pos.access'      => 'Operate Point of Sale (POS) terminals, open tickets, and take orders',
@@ -79,7 +81,7 @@ class PermissionCatalog
             'description' => 'Property-wide operational manager with access to front desk, POS, housekeeping, inventory, HR, finance, and settings.',
             'permissions' => [
                 'dashboard.view', 'dashboard.view_financials',
-                'frontdesk.room_board', 'reservations.view', 'reservations.manage', 'reservations.move_room', 'guests.manage', 'room_types.manage', 'rooms.manage', 'folio.manage',
+                'frontdesk.room_board', 'reservations.view', 'reservations.manage', 'reservations.move_room', 'guests.manage', 'room_types.view', 'room_types.manage', 'rooms.manage', 'folio.manage', 'folio.void_charges',
                 'pos.access', 'pos.menu_manage', 'pos.void_orders', 'kitchen.kds',
                 'housekeeping.board', 'housekeeping.my_tasks',
                 'inventory.stock', 'inventory.purchase_orders', 'inventory.suppliers',
@@ -94,7 +96,7 @@ class PermissionCatalog
             'description' => 'General hotel administrator with broad operational and settings visibility.',
             'permissions' => [
                 'dashboard.view', 'dashboard.view_financials',
-                'frontdesk.room_board', 'reservations.view', 'reservations.manage', 'reservations.move_room', 'guests.manage', 'room_types.manage', 'rooms.manage', 'folio.manage',
+                'frontdesk.room_board', 'reservations.view', 'reservations.manage', 'reservations.move_room', 'guests.manage', 'room_types.view', 'room_types.manage', 'rooms.manage', 'folio.manage', 'folio.void_charges',
                 'pos.access', 'pos.menu_manage', 'kitchen.kds',
                 'housekeeping.board',
                 'inventory.stock', 'inventory.purchase_orders', 'inventory.suppliers',
@@ -109,7 +111,7 @@ class PermissionCatalog
             'description' => 'Reception and guest services: room board, reservations, check-in/out, folio billing, POS, housekeeping status, and cashier shifts.',
             'permissions' => [
                 'dashboard.view',
-                'frontdesk.room_board', 'reservations.view', 'reservations.manage', 'reservations.move_room', 'guests.manage', 'room_types.manage', 'rooms.manage', 'folio.manage',
+                'frontdesk.room_board', 'reservations.view', 'reservations.manage', 'reservations.move_room', 'guests.manage', 'room_types.view', 'rooms.manage', 'folio.manage',
                 'pos.access',
                 'housekeeping.board',
                 'attendance.manage',
@@ -167,7 +169,7 @@ class PermissionCatalog
             'description' => 'Finance and accounting officer managing daily revenue, occupancy reports, expenses, P&L, reconciliation, and payroll.',
             'permissions' => [
                 'dashboard.view', 'dashboard.view_financials',
-                'folio.manage',
+                'folio.manage', 'folio.void_charges',
                 'reports.daily_revenue', 'reports.occupancy', 'reports.expenses', 'reports.audit_log', 'billing.reconciliation', 'payroll.manage',
             ],
         ],

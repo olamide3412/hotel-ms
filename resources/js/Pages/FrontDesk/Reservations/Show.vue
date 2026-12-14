@@ -4,6 +4,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { useToast } from 'vue-toastification';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { formatNaira } from '@/Utils/naira';
+import { formatDate } from '@/Utils/date';
 import { useHotelFeatures } from '@/Composables/useHotelFeatures';
 import { usePermissions } from '@/Composables/usePermissions';
 
@@ -33,6 +34,14 @@ const props = defineProps({
     idTypes: {
         type: Array,
         default: () => [],
+    },
+    canCancel: {
+        type: Boolean,
+        default: true,
+    },
+    canOverrideUnpaidCheckout: {
+        type: Boolean,
+        default: false,
     },
 });
 
@@ -156,20 +165,59 @@ const performCheckIn = () => {
     });
 };
 
-// Check Out Action
+// Check Out Action (Modal with Unpaid Balance Guard & Manager/SuperAdmin Override)
+const isCheckOutModalOpen = ref(false);
+const checkOutAllowUnpaid = ref(false);
+const checkOutOverrideReason = ref('');
+const checkingOut = ref(false);
+
+const hasUnpaidBalance = computed(() => Number(props.folioSummary?.balance || 0) > 0.01);
+
+const nightsCount = computed(() => {
+    if (props.reservation?.nights_count) return Number(props.reservation.nights_count);
+    const arr = String(props.reservation?.arrival_date || '').slice(0, 10);
+    const dep = String(props.reservation?.departure_date || '').slice(0, 10);
+    if (!arr || !dep) return 1;
+    const diff = Math.round((new Date(`${dep}T00:00:00`) - new Date(`${arr}T00:00:00`)) / 86400000);
+    return diff > 0 ? diff : 1;
+});
+
+const openCheckOutModal = () => {
+    checkOutAllowUnpaid.value = false;
+    checkOutOverrideReason.value = '';
+    isCheckOutModalOpen.value = true;
+};
+
 const performCheckOut = () => {
-    if (confirm(`Check out ${props.reservation.guest?.full_name} and mark room dirty?`)) {
-        router.post(route('frontdesk.reservations.checkout', props.reservation.id));
-    }
+    checkingOut.value = true;
+    router.post(route('frontdesk.reservations.checkout', props.reservation.id), {
+        allow_unpaid: checkOutAllowUnpaid.value,
+        override_reason: checkOutOverrideReason.value.trim() || null,
+    }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            isCheckOutModalOpen.value = false;
+        },
+        onFinish: () => {
+            checkingOut.value = false;
+        },
+    });
 };
 
 // Cancel Action
+const cancelling = ref(false);
 const performCancel = () => {
+    cancelling.value = true;
     router.post(route('frontdesk.reservations.cancel', props.reservation.id), {
         reason: cancelReason.value,
     }, {
+        preserveScroll: true,
         onSuccess: () => {
             isCancelModalOpen.value = false;
+            cancelReason.value = '';
+        },
+        onFinish: () => {
+            cancelling.value = false;
         },
     });
 };
@@ -198,118 +246,129 @@ const getStatusBadge = (status) => {
     <div class="max-w-5xl mx-auto space-y-6">
         
         <!-- Header Banner & Operational Actions -->
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white dark:bg-gray-800 p-6 rounded-3xl border border-gray-200 dark:border-gray-700 shadow-xs">
-            <div>
-                <div class="flex items-center gap-2 text-xs font-bold text-primary dark:text-secondary-200 uppercase tracking-wider">
-                    <Link :href="route('frontdesk.reservations.index')" class="hover:underline">Reservations</Link>
-                    <span>/</span>
-                    <span>Folio #{{ reservation.reservation_number }}</span>
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-3xl border border-gray-200 dark:border-gray-700 shadow-xs space-y-5">
+            <!-- Row 1: Identity & Back -->
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 text-xs font-bold text-primary dark:text-secondary-200 uppercase tracking-wider">
+                        <Link :href="route('frontdesk.reservations.index')" class="hover:underline">Reservations</Link>
+                        <span>/</span>
+                        <span class="truncate">Folio #{{ reservation.reservation_number }}</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 mt-1.5">
+                        <h1 class="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight whitespace-nowrap">
+                            {{ reservation.reservation_number }}
+                        </h1>
+                        <span
+                            class="px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border whitespace-nowrap"
+                            :class="getStatusBadge(reservation.status).bg"
+                        >
+                            {{ getStatusBadge(reservation.status).label }}
+                        </span>
+                    </div>
                 </div>
-                <div class="flex items-center gap-3 mt-1">
-                    <h1 class="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white">
-                        {{ reservation.reservation_number }}
-                    </h1>
-                    <span 
-                        class="px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border"
-                        :class="getStatusBadge(reservation.status).bg"
-                    >
-                        {{ getStatusBadge(reservation.status).label }}
-                    </span>
-                </div>
+
+                <Link
+                    :href="route('frontdesk.reservations.index')"
+                    class="px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-xl font-bold text-xs inline-flex items-center gap-2 whitespace-nowrap self-start sm:self-center transition shrink-0"
+                >
+                    <i class="fa-solid fa-arrow-left text-[11px]"></i>
+                    <span>Back</span>
+                </Link>
             </div>
 
-            <!-- Action Buttons -->
-            <div class="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-                <!-- Check In -->
+            <!-- Row 2: Clean Spaced Action Toolbar -->
+            <div class="pt-4 border-t border-gray-100 dark:border-gray-700/80 flex flex-wrap items-center gap-2.5">
+                <!-- Primary: Check In -->
                 <button
                     v-if="reservation.status === 'confirmed' || reservation.status === 'tentative'"
                     @click="isCheckInModalOpen = true"
-                    class="px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm rounded-2xl shadow-md hover:shadow-lg transition flex items-center gap-2"
+                    class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm hover:shadow transition inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
                 >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
-                    </svg>
+                    <i class="fa-solid fa-check"></i>
                     <span>Check In Guest</span>
                 </button>
 
-                <!-- Check Out -->
+                <!-- Primary: Check Out -->
                 <button
                     v-if="reservation.status === 'checked_in'"
-                    @click="performCheckOut"
-                    class="px-5 py-3 bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs sm:text-sm rounded-2xl shadow-md hover:shadow-lg transition flex items-center gap-2"
+                    @click="openCheckOutModal"
+                    class="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-sm hover:shadow transition inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
                 >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M17 16l4-4m0 0l-4-4m4 4H7" />
-                    </svg>
+                    <i class="fa-solid fa-right-from-bracket"></i>
                     <span>Check Out</span>
                 </button>
 
-                <!-- Cancel Booking -->
-                <button
-                    v-if="reservation.status !== 'checked_out' && reservation.status !== 'cancelled'"
-                    @click="isCancelModalOpen = true"
-                    class="px-4 py-3 bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-950/30 dark:text-red-400 font-bold text-xs sm:text-sm rounded-2xl transition"
-                >
-                    Cancel
-                </button>
-
-                <!-- Guest Folio & Billing -->
+                <!-- Primary: Guest Folio & Billing -->
                 <Link
                     v-if="reservation.folio"
                     :href="route('billing.folios.show', reservation.folio.id)"
-                    class="px-5 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs sm:text-sm rounded-2xl shadow-md hover:shadow-lg transition flex items-center gap-2"
+                    class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-sm hover:shadow transition inline-flex items-center gap-2 whitespace-nowrap"
                 >
                     <i class="fa-solid fa-file-invoice-dollar"></i>
-                    <span>Folio & Billing</span>
+                    <span>Folio &amp; Billing</span>
                 </Link>
 
-                <!-- Move Room / Transfer -->
+                <!-- Secondary: Move Room / Transfer -->
                 <button
                     v-if="can('reservations.move_room') && ['confirmed', 'tentative', 'checked_in'].includes(reservation.status)"
                     @click="openMoveModal"
-                    class="px-4 py-3 bg-purple-50 hover:bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 font-bold text-xs rounded-2xl transition flex items-center gap-1.5 cursor-pointer"
+                    class="px-4 py-2.5 bg-purple-50 hover:bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/50 font-bold text-xs rounded-xl transition inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
                 >
                     <i class="fa-solid fa-right-left"></i>
                     <span>Move Room</span>
                 </button>
 
-                <!-- Stay Modifications & Reg Card -->
+                <!-- Secondary: Extend Stay -->
                 <button
                     v-if="hasFeature('stay_modifications') && ['confirmed', 'tentative', 'checked_in'].includes(reservation.status)"
                     @click="isExtendModalOpen = true"
-                    class="px-4 py-3 bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300 font-bold text-xs rounded-2xl transition"
+                    class="px-4 py-2.5 bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/50 font-bold text-xs rounded-xl transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
-                    + Extend Stay
+                    <i class="fa-solid fa-calendar-plus"></i>
+                    <span>Extend Stay</span>
                 </button>
+
+                <!-- Secondary: Early Checkout -->
                 <button
                     v-if="hasFeature('stay_modifications') && reservation.status === 'checked_in'"
                     @click="performEarlyCheckout"
-                    class="px-4 py-3 bg-orange-50 hover:bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300 font-bold text-xs rounded-2xl transition"
+                    class="px-4 py-2.5 bg-orange-50 hover:bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300 border border-orange-200/70 dark:border-orange-800/50 font-bold text-xs rounded-xl transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
-                    Early Checkout
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span>Early Checkout</span>
                 </button>
+
+                <!-- Utility: Registration Card -->
                 <a
                     v-if="hasFeature('stay_modifications')"
                     :href="route('frontdesk.reservations.registration-card', reservation.id)"
                     target="_blank"
-                    class="px-4 py-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs rounded-2xl transition"
+                    class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 font-bold text-xs rounded-xl transition inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                    Reg. Card
+                    <i class="fa-solid fa-id-card"></i>
+                    <span>Reg. Card</span>
                 </a>
+
+                <!-- Utility: Send SMS -->
                 <button
                     v-if="hasFeature('sms_notifications')"
                     @click="sendConfirmationSms"
-                    class="px-4 py-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 font-bold text-xs rounded-2xl transition"
+                    class="px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 font-bold text-xs rounded-xl transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
-                    Send SMS
+                    <i class="fa-solid fa-comment-sms"></i>
+                    <span>Send SMS</span>
                 </button>
 
-                <Link
-                    :href="route('frontdesk.reservations.index')"
-                    class="px-4 py-3 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 rounded-2xl font-bold text-xs sm:text-sm transition"
+                <!-- Destructive: Cancel Booking (hidden once a checked-in guest has passed check-in day) -->
+                <button
+                    v-if="canCancel"
+                    @click="isCancelModalOpen = true"
+                    class="sm:ml-auto px-4 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-950/30 dark:text-red-400 border border-red-200/70 dark:border-red-900/50 font-bold text-xs rounded-xl transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
-                    Back
-                </Link>
+                    <i class="fa-solid fa-ban"></i>
+                    <span>Cancel</span>
+                </button>
             </div>
         </div>
 
@@ -394,14 +453,21 @@ const getStatusBadge = (status) => {
                     <div class="flex justify-between">
                         <span class="text-gray-400 font-bold">Check-In Date:</span>
                         <span class="font-bold text-gray-900 dark:text-white">
-                            {{ reservation.arrival_date }}
+                            {{ formatDate(reservation.arrival_date) }}
                         </span>
                     </div>
 
                     <div class="flex justify-between">
                         <span class="text-gray-400 font-bold">Check-Out Date:</span>
                         <span class="font-bold text-gray-900 dark:text-white">
-                            {{ reservation.departure_date }}
+                            {{ formatDate(reservation.departure_date) }}
+                        </span>
+                    </div>
+
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-400 font-bold">Duration:</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary dark:bg-secondary/20 dark:text-secondary-200 font-black text-xs">
+                            {{ nightsCount }} {{ nightsCount === 1 ? 'Night' : 'Nights' }}
                         </span>
                     </div>
 
@@ -421,10 +487,10 @@ const getStatusBadge = (status) => {
 
                     <div class="flex justify-between items-baseline pt-1">
                         <span class="font-black text-gray-900 dark:text-white uppercase tracking-wider">
-                            Total Stay Estimate:
+                            Total Stay Estimate ({{ nightsCount }} {{ nightsCount === 1 ? 'Night' : 'Nights' }}):
                         </span>
                         <span class="text-xl font-black text-primary dark:text-secondary-200">
-                            {{ formatNaira(Number(reservation.rate_applied || 0) * (reservation.nights_count || 1)) }}
+                            {{ formatNaira(Number(reservation.rate_applied || 0) * nightsCount) }}
                         </span>
                     </div>
                 </div>
@@ -603,6 +669,110 @@ const getStatusBadge = (status) => {
             </div>
         </div>
 
+        <!-- Check Out Modal (with Unpaid Balance Guard & Manager/SuperAdmin Override) -->
+        <div
+            v-if="isCheckOutModalOpen"
+            @click.self="isCheckOutModalOpen = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+        >
+            <div class="bg-white dark:bg-gray-800 rounded-3xl max-w-md w-full max-h-[82vh] flex flex-col shadow-2xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+                <div class="px-6 py-4 flex items-center justify-between border-b border-gray-200 dark:border-gray-700 shrink-0">
+                    <h3 class="text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-right-from-bracket text-amber-500"></i>
+                        <span>Check Out Guest</span>
+                    </h3>
+                    <button type="button" @click="isCheckOutModalOpen = false" class="p-1 text-gray-400 hover:text-gray-600 cursor-pointer">✕</button>
+                </div>
+
+                <div class="flex-1 overflow-y-auto px-6 py-4 space-y-4 text-xs">
+                    <p class="text-gray-600 dark:text-gray-300">
+                        Check out <strong>{{ reservation.guest?.full_name }}</strong> from
+                        <strong>Room #{{ reservation.room?.room_number || 'N/A' }}</strong> and mark the room Dirty for housekeeping?
+                    </p>
+
+                    <!-- Unpaid Balance Warning -->
+                    <div
+                        v-if="hasUnpaidBalance"
+                        class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 space-y-3"
+                    >
+                        <div class="flex items-start gap-2.5 text-rose-800 dark:text-rose-200">
+                            <i class="fa-solid fa-triangle-exclamation text-rose-500 text-base mt-0.5 shrink-0"></i>
+                            <div class="space-y-1">
+                                <div class="font-black uppercase tracking-wider text-[11px]">
+                                    Outstanding Balance: {{ formatNaira(folioSummary.balance) }}
+                                </div>
+                                <p class="text-[11px] leading-relaxed">
+                                    This guest has not completed payment (Total Charges: {{ formatNaira(folioSummary.total_charges) }}, Paid: {{ formatNaira(folioSummary.total_paid) }}).
+                                    Please collect payment in <strong>Folio &amp; Billing</strong> before checking out.
+                                </p>
+                            </div>
+                        </div>
+
+                        <Link
+                            v-if="reservation.folio"
+                            :href="route('billing.folios.show', reservation.folio.id)"
+                            class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs transition flex items-center justify-center gap-2"
+                        >
+                            <i class="fa-solid fa-file-invoice-dollar"></i>
+                            <span>Open Folio &amp; Collect Payment</span>
+                        </Link>
+
+                        <!-- Manager / Super Admin Override -->
+                        <div v-if="canOverrideUnpaidCheckout" class="pt-2 border-t border-rose-200 dark:border-rose-800/70 space-y-2">
+                            <label class="flex items-center gap-2 font-bold text-rose-800 dark:text-rose-200 cursor-pointer select-none">
+                                <input v-model="checkOutAllowUnpaid" type="checkbox" class="rounded text-rose-600 focus:ring-rose-500" />
+                                <span>Manager / Super Admin Override: Allow unpaid checkout</span>
+                            </label>
+                            <div v-if="checkOutAllowUnpaid">
+                                <label class="block text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300 mb-1">
+                                    Override Reason *
+                                </label>
+                                <input
+                                    v-model="checkOutOverrideReason"
+                                    type="text"
+                                    placeholder="e.g. Corporate credit account — invoice sent to company"
+                                    class="w-full px-3 py-2 bg-white dark:bg-gray-900 border border-rose-300 dark:border-rose-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                                />
+                            </div>
+                        </div>
+                        <p v-else class="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                            Only a <strong>Hotel Manager</strong> or <strong>Super Administrator</strong> can override an unpaid checkout.
+                        </p>
+                    </div>
+
+                    <!-- Settled Folio Confirmation -->
+                    <div
+                        v-else
+                        class="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 flex items-center gap-2.5"
+                    >
+                        <i class="fa-solid fa-circle-check text-emerald-500 text-base shrink-0"></i>
+                        <div class="text-[11px]">
+                            <strong>Folio Settled (₦0.00 balance).</strong> Checking out will automatically close the folio and create a housekeeping cleaning task.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="px-6 py-3.5 border-t border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-900/40 flex items-center justify-end gap-2 shrink-0">
+                    <button
+                        type="button"
+                        @click="isCheckOutModalOpen = false"
+                        :disabled="checkingOut"
+                        class="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-600 text-xs font-bold text-gray-600 dark:text-gray-300 cursor-pointer"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        @click="performCheckOut"
+                        :disabled="checkingOut || (hasUnpaidBalance && (!canOverrideUnpaidCheckout || !checkOutAllowUnpaid || !checkOutOverrideReason.trim()))"
+                        class="px-5 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl shadow transition cursor-pointer"
+                    >
+                        {{ checkingOut ? 'Checking Out...' : (hasUnpaidBalance ? 'Override & Check Out' : 'Confirm Check-Out') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <!-- Cancel Booking Modal -->
         <div v-if="isCancelModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
             <div class="bg-white dark:bg-gray-800 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-200 dark:border-gray-700 space-y-5 animate-in fade-in zoom-in-95">
@@ -615,7 +785,23 @@ const getStatusBadge = (status) => {
 
                 <p class="text-xs text-gray-500 dark:text-gray-400">
                     Are you sure you want to cancel reservation <strong>{{ reservation.reservation_number }}</strong>?
+                    The room dates will be released immediately for new bookings.
                 </p>
+
+                <div
+                    v-if="folioSummary && folioSummary.total_paid > 0"
+                    class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-200 space-y-1"
+                >
+                    <div class="font-extrabold flex items-center gap-1.5">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span>Paid Amount Will Be Reversed ({{ formatNaira(folioSummary.total_paid) }})</span>
+                    </div>
+                    <p class="text-[11px] leading-relaxed">
+                        All folio charges will be voided and a matching cancellation reversal of
+                        <strong>{{ formatNaira(folioSummary.total_paid) }}</strong> will be logged so this cancelled booking is
+                        <strong>not counted</strong> in Daily Revenue, Cashier, or P&amp;L reports.
+                    </p>
+                </div>
 
                 <div>
                     <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
@@ -624,7 +810,7 @@ const getStatusBadge = (status) => {
                     <input 
                         v-model="cancelReason"
                         type="text" 
-                        placeholder="e.g. Guest requested cancellation via phone"
+                        placeholder="e.g. Guest requested refund / upgrading to another room"
                         class="w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-xs text-gray-900 dark:text-white"
                     />
                 </div>
@@ -633,16 +819,18 @@ const getStatusBadge = (status) => {
                     <button 
                         type="button" 
                         @click="isCancelModalOpen = false"
-                        class="px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 text-xs font-bold text-gray-600 dark:text-gray-300"
+                        :disabled="cancelling"
+                        class="px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 text-xs font-bold text-gray-600 dark:text-gray-300 cursor-pointer disabled:opacity-50"
                     >
                         Keep Reservation
                     </button>
                     <button 
                         type="button"
                         @click="performCancel"
-                        class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow transition"
+                        :disabled="cancelling"
+                        class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow transition cursor-pointer disabled:opacity-50"
                     >
-                        Confirm Cancellation
+                        {{ cancelling ? 'Cancelling...' : 'Confirm Cancellation' }}
                     </button>
                 </div>
             </div>

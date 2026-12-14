@@ -12,6 +12,7 @@ use App\Models\Expense;
 use App\Models\FolioItem;
 use App\Models\Hotel;
 use App\Models\Log;
+use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -24,12 +25,24 @@ class ReportController extends Controller
     {
         $hotel = auth()->user()?->currentHotel ?: Hotel::first();
         $date = $request->query('date', Carbon::today()->toDateString());
+        $staffId = $request->filled('staff_id') ? (int) $request->query('staff_id') : null;
 
-        $reportData = $action->execute($hotel, $date);
+        // Scope selectable staff list to the active hotel branch
+        $staffMembers = User::where('current_hotel_id', $hotel->id)
+            ->orderBy('name')
+            ->get(['id', 'name', 'role']);
+
+        if ($staffId && ! $staffMembers->contains('id', $staffId)) {
+            $staffId = null;
+        }
+
+        $reportData = $action->execute($hotel, $date, $staffId);
 
         return Inertia::render('Reports/DailyRevenue', [
             'report' => $reportData,
             'selectedDate' => $date,
+            'selectedStaffId' => $staffId,
+            'staffMembers' => $staffMembers,
         ]);
     }
 
@@ -240,8 +253,10 @@ class ReportController extends Controller
 
         // Daily Revenue
         $date = $request->query('date', Carbon::today()->toDateString());
+        $staffId = $request->filled('staff_id') ? (int) $request->query('staff_id') : null;
+        $staffMember = $staffId ? User::where('current_hotel_id', $hotel->id)->find($staffId) : null;
         $action = app(GenerateDailyRevenueReportAction::class);
-        $data = $action->execute($hotel, $date);
+        $data = $action->execute($hotel, $date, $staffMember?->id);
 
         $headers = ['Category', 'Amount (NGN)'];
         $rows = [
@@ -254,7 +269,10 @@ class ReportController extends Controller
             ['Total Payments Collected', number_format((float) ($data['summary']['total_collected'] ?? ($data['summary']['total_collected_kobo'] / 100)), 2)],
         ];
 
-        return $this->deliverExport($hotel, $format, "daily_revenue_{$date}", 'Daily Revenue Audit Report', "Date: {$date}", $headers, $rows);
+        $subtitle = "Date: {$date}" . ($staffMember ? " | Staff: {$staffMember->name}" : ' | All Staff');
+        $filename = "daily_revenue_{$date}" . ($staffMember ? "_staff_{$staffMember->id}" : '');
+
+        return $this->deliverExport($hotel, $format, $filename, 'Daily Revenue Audit Report', $subtitle, $headers, $rows);
     }
 
     private function deliverExport(Hotel $hotel, string $format, string $filename, string $title, string $subtitle, array $headers, array $rows)
