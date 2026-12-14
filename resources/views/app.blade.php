@@ -13,7 +13,28 @@
         $themePrimary = \App\Models\Setting::getValue('theme_primary_color', '#7B00FF');
         $themeSecondary = \App\Models\Setting::getValue('theme_secondary_color', '#FBA43D');
         $themeDarkHeading = \App\Models\Setting::getValue('theme_dark_mode_text_color', '#FFFFFF');
+
+        $faviconUrl = asset('favicon.ico');
+        try {
+            $routeHotel = request()->route('hotel');
+            if ($routeHotel instanceof \App\Models\Hotel) {
+                $brandHotel = $routeHotel;
+            } elseif (auth()->check() && auth()->user()?->currentHotel) {
+                $brandHotel = auth()->user()->currentHotel;
+            } else {
+                $brandHotel = \App\Models\Hotel::where('is_active', true)->orderBy('id')->first();
+            }
+
+            if ($brandHotel && ! empty($brandHotel->logo_path)) {
+                $faviconUrl = asset('storage/' . ltrim($brandHotel->logo_path, '/')) . '?v=' . substr(md5($brandHotel->logo_path), 0, 8);
+            }
+        } catch (\Throwable $e) {
+            // Keep default favicon fallback
+        }
     @endphp
+    <link rel="icon" href="{{ $faviconUrl }}">
+    <link rel="shortcut icon" href="{{ $faviconUrl }}">
+    <link rel="apple-touch-icon" href="{{ $faviconUrl }}">
     <meta name="theme-color" content="{{ $themePrimary }}">
     <style>
         :root {
