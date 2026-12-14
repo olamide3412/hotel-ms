@@ -121,8 +121,21 @@ watch(search, () => {
     searchTimeout = setTimeout(applyFilters, 400);
 });
 
+// Helper: check if reservation's arrival date is still in the future
+const isFutureArrival = (res) => {
+    const arr = String(res?.arrival_date || '').slice(0, 10);
+    if (!arr) return false;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return arr > today;
+};
+
 // Quick Check-In
 const quickCheckIn = (reservation) => {
+    if (isFutureArrival(reservation)) {
+        toast.warning(`Check-in is only available on or after ${formatDate(reservation.arrival_date)}.`);
+        return;
+    }
     if (!reservation.room_id) {
         router.visit(route('frontdesk.reservations.show', reservation.id));
         return;
@@ -480,9 +493,9 @@ const getStatusBadge = (status) => {
                                 
                                 <!-- Check In Button -->
                                 <button
-                                    v-if="res.status === 'confirmed' || res.status === 'tentative'"
+                                    v-if="(res.status === 'confirmed' || res.status === 'tentative') && !isFutureArrival(res)"
                                     @click="quickCheckIn(res)"
-                                    class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs shadow-xs transition"
+                                    class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs shadow-xs transition cursor-pointer"
                                 >
                                     Check In
                                 </button>
@@ -617,7 +630,7 @@ const getStatusBadge = (status) => {
 
                         <div class="flex items-center gap-1.5 shrink-0">
                             <button
-                                v-if="res.status === 'confirmed' || res.status === 'tentative'"
+                                v-if="(res.status === 'confirmed' || res.status === 'tentative') && !isFutureArrival(res)"
                                 @click="quickCheckIn(res)"
                                 class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-xs transition cursor-pointer"
                             >
@@ -711,7 +724,7 @@ const getStatusBadge = (status) => {
                                 </span>
                                 <div class="flex items-center gap-1">
                                     <button
-                                        v-if="res.status === 'confirmed' || res.status === 'tentative'"
+                                        v-if="(res.status === 'confirmed' || res.status === 'tentative') && !isFutureArrival(res)"
                                         @click="quickCheckIn(res)"
                                         class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[10px] transition cursor-pointer"
                                     >

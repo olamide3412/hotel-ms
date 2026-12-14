@@ -362,3 +362,44 @@ test('blocks unpaid checkout for front desk, allows manager or super admin overr
     expect($settledRes->fresh()->status)->toBe(ReservationStatusEnum::CheckedOut);
     expect($settledFolio->fresh()->status)->toBe(\App\Enums\FolioStatusEnum::Closed);
 });
+
+test('blocks checking in a reservation before its scheduled arrival date', function () {
+    $hotel = Hotel::first();
+    $admin = User::first();
+    $roomType = RoomType::first();
+    $room = Room::create([
+        'hotel_id' => $hotel->id,
+        'room_type_id' => $roomType->id,
+        'room_number' => '605',
+        'floor' => '6',
+        'status' => RoomStatusEnum::Available->value,
+    ]);
+
+    $guest = Guest::create([
+        'hotel_id' => $hotel->id,
+        'first_name' => 'Future',
+        'last_name' => 'Guest',
+        'phone' => '+2348066677788',
+    ]);
+
+    $futureRes = Reservation::create([
+        'hotel_id' => $hotel->id,
+        'guest_id' => $guest->id,
+        'room_type_id' => $roomType->id,
+        'room_id' => $room->id,
+        'reservation_number' => 'RES-NEXTWEEK-605',
+        'status' => ReservationStatusEnum::Confirmed->value,
+        'arrival_date' => Carbon::now('Africa/Lagos')->addDays(7)->toDateString(),
+        'departure_date' => Carbon::now('Africa/Lagos')->addDays(9)->toDateString(),
+        'rate_applied' => 45000,
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('frontdesk.reservations.checkin', $futureRes->id), [
+            'room_id' => $room->id,
+        ])
+        ->assertSessionHasErrors('arrival_date');
+
+    expect($futureRes->fresh()->status)->toBe(ReservationStatusEnum::Confirmed);
+    expect($room->fresh()->status)->toBe(RoomStatusEnum::Available);
+});

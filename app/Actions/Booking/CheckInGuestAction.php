@@ -22,6 +22,28 @@ class CheckInGuestAction
             throw ValidationException::withMessages(['status' => "Cannot check in a {$reservation->status->value} reservation."]);
         }
 
+        // Prevent checking in before the scheduled arrival date or after the stay has already ended (Africa/Lagos)
+        if ($reservation->arrival_date) {
+            $todayLagos = Carbon::now('Africa/Lagos')->toDateString();
+            $arrivalDate = Carbon::parse($reservation->arrival_date)->toDateString();
+            if ($todayLagos < $arrivalDate) {
+                $prettyDate = Carbon::parse($arrivalDate)->format('j M Y');
+                throw ValidationException::withMessages([
+                    'arrival_date' => "Cannot check in early: this reservation is scheduled for {$prettyDate}. Check-in is only allowed on or after the arrival date.",
+                ]);
+            }
+
+            if ($reservation->departure_date) {
+                $departureDate = Carbon::parse($reservation->departure_date)->toDateString();
+                if ($todayLagos >= $departureDate) {
+                    $prettyDep = Carbon::parse($departureDate)->format('j M Y');
+                    throw ValidationException::withMessages([
+                        'arrival_date' => "Cannot check in: this reservation's scheduled check-out date ({$prettyDep}) has already been reached or passed.",
+                    ]);
+                }
+            }
+        }
+
         // Room assignment
         $assignedRoomId = $roomId ?: $reservation->room_id;
 

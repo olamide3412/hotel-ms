@@ -173,6 +173,16 @@ const checkingOut = ref(false);
 
 const hasUnpaidBalance = computed(() => Number(props.folioSummary?.balance || 0) > 0.01);
 
+const todayLocalDate = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
+const isFutureArrival = computed(() => {
+    const arr = String(props.reservation?.arrival_date || '').slice(0, 10);
+    return Boolean(arr && arr > todayLocalDate());
+});
+
 const nightsCount = computed(() => {
     if (props.reservation?.nights_count) return Number(props.reservation.nights_count);
     const arr = String(props.reservation?.arrival_date || '').slice(0, 10);
@@ -281,13 +291,21 @@ const getStatusBadge = (status) => {
             <div class="pt-4 border-t border-gray-100 dark:border-gray-700/80 flex flex-wrap items-center gap-2.5">
                 <!-- Primary: Check In -->
                 <button
-                    v-if="reservation.status === 'confirmed' || reservation.status === 'tentative'"
+                    v-if="(reservation.status === 'confirmed' || reservation.status === 'tentative') && !isFutureArrival"
                     @click="isCheckInModalOpen = true"
                     class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm hover:shadow transition inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
                 >
                     <i class="fa-solid fa-check"></i>
                     <span>Check In Guest</span>
                 </button>
+                <span
+                    v-else-if="(reservation.status === 'confirmed' || reservation.status === 'tentative') && isFutureArrival"
+                    class="px-3.5 py-2.5 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 font-bold text-xs rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap"
+                    :title="`Check-in opens on ${formatDate(reservation.arrival_date)}`"
+                >
+                    <i class="fa-regular fa-calendar-clock"></i>
+                    <span>Check-In Opens {{ formatDate(reservation.arrival_date) }}</span>
+                </span>
 
                 <!-- Primary: Check Out -->
                 <button

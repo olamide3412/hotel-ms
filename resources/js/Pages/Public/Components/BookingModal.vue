@@ -413,14 +413,14 @@ const submitBooking = async () => {
 </script>
 
 <template>
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm">
-        <div class="bg-[#13111c] text-[#ecebf6] border border-white/10 rounded-3xl shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+    <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm">
+        <div class="bg-[#13111c] text-[#ecebf6] border-0 sm:border border-white/10 rounded-none sm:rounded-3xl shadow-2xl max-w-2xl w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] flex flex-col overflow-hidden">
             <!-- Modal Header + 4-Step Progress Bar -->
-            <div class="p-5 border-b border-white/10 space-y-3 shrink-0">
+            <div class="px-4 py-3.5 sm:p-5 pt-[max(0.875rem,env(safe-area-inset-top))] sm:pt-5 border-b border-white/10 space-y-2.5 sm:space-y-3 shrink-0">
                 <div class="flex items-center justify-between gap-2">
-                    <div>
-                        <h3 class="text-lg font-black">Reserve Your Stay — {{ hotel.name }}</h3>
-                        <p class="text-[11px] text-[#9893ad]">Choose room, pick dates, enter guest details, and confirm.</p>
+                    <div class="min-w-0">
+                        <h3 class="text-base sm:text-lg font-black truncate">Reserve Your Stay — {{ hotel.name }}</h3>
+                        <p class="text-[11px] text-[#9893ad] truncate">Choose room, pick dates, enter guest details, and confirm.</p>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                         <button
@@ -505,7 +505,7 @@ const submitBooking = async () => {
             </div>
 
             <!-- Main Scrollable Form -->
-            <form v-else id="publicBookingForm" @submit.prevent="submitBooking" class="flex-1 overflow-y-auto p-5 space-y-6 text-xs">
+            <form v-else id="publicBookingForm" @submit.prevent="submitBooking" class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:p-5 space-y-5 sm:space-y-6 text-xs">
                 <!-- Step 1: Room Selection (Photo Cards) -->
                 <div class="space-y-2.5">
                     <div class="flex items-center gap-2">
@@ -1013,13 +1013,13 @@ const submitBooking = async () => {
             <!-- Always-Visible Sticky Summary Bar -->
             <div
                 v-if="!bookingSuccess"
-                class="px-5 py-3.5 bg-[#0b0a12] border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0"
+                class="px-4 py-3 sm:px-5 sm:py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-[#0b0a12] border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0"
             >
                 <div class="min-w-0">
                     <div class="text-xs font-extrabold text-white truncate">
                         {{ roomCount }} &times; {{ selectedRoomType?.name || 'Room' }} &middot; {{ nightsCount }} {{ nightsCount === 1 ? 'Night' : 'Nights' }}
                     </div>
-                    <div class="text-[11px] text-[#9893ad]">
+                    <div class="text-[11px] text-[#9893ad] truncate">
                         {{ arrivalDate }} &rarr; {{ departureDate }} &middot; <span class="font-mono font-black text-white">{{ formatNaira(grandTotal) }}</span>
                     </div>
                 </div>
@@ -1028,7 +1028,7 @@ const submitBooking = async () => {
                     type="submit"
                     form="publicBookingForm"
                     :disabled="submitting || !hasAnyPaymentOption || !paymentOption || availableCount === 0 || conflictingDates.length > 0 || isBeyondAdvanceLimit || isBeyondMaxNights"
-                    class="px-6 py-3 rounded-full bg-primary hover:bg-primary-dark text-white font-black text-xs uppercase tracking-wider shadow-lg transition disabled:opacity-40 disabled:cursor-not-allowed shrink-0 cursor-pointer"
+                    class="w-full sm:w-auto px-6 py-3 rounded-full bg-primary hover:bg-primary-dark text-white font-black text-xs uppercase tracking-wider shadow-lg transition disabled:opacity-40 disabled:cursor-not-allowed shrink-0 cursor-pointer text-center"
                 >
                     {{
                         submitting

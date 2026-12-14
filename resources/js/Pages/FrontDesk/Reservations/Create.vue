@@ -168,6 +168,11 @@ const isDepositShort = computed(() => {
     return props.requireDeposit && (Number(form.deposit_paid || 0) + 0.001 < totalEstimatedCost.value);
 });
 
+const isFutureArrival = computed(() => {
+    if (!form.arrival_date) return false;
+    return String(form.arrival_date).slice(0, 10) > String(props.defaultArrival).slice(0, 10);
+});
+
 const fillFullStayDeposit = () => {
     form.deposit_paid = Number(totalEstimatedCost.value.toFixed(2));
 };
@@ -632,7 +637,7 @@ const submitReservation = (checkInNow = false) => {
                         <!-- Actions -->
                         <div class="pt-3 space-y-2.5">
                             <button
-                                v-if="form.room_id"
+                                v-if="form.room_id && !isFutureArrival"
                                 type="button"
                                 @click="submitReservation(true)"
                                 :disabled="form.processing || isDepositShort"
@@ -655,6 +660,9 @@ const submitReservation = (checkInNow = false) => {
 
                             <p v-if="!form.room_id" class="text-[11px] text-center text-gray-400">
                                 Assign a specific room to enable instant <strong>Save &amp; Check In</strong>.
+                            </p>
+                            <p v-else-if="isFutureArrival" class="text-[11px] text-center text-amber-600 dark:text-amber-400">
+                                Instant Check-In is only available for arrivals starting today.
                             </p>
                         </div>
                     </div>
