@@ -11,7 +11,7 @@
                 {{ $hotel->name }}
             </div>
             <h1 style="margin: 6px 0 0; font-size: 22px; font-weight: 800;">
-                Booking Received!
+                Booking Confirmation
             </h1>
             <p style="margin: 6px 0 0; font-size: 13px; color: #cbc8dc;">
                 Present your booking reference below at reception upon arrival.
@@ -40,8 +40,16 @@
                     <td style="padding: 8px 0; text-align: right; font-weight: 700; border-bottom: 1px solid #f3f4f6;">{{ \Carbon\Carbon::parse($reservation->departure_date)->format('D, M j, Y') }} (by {{ $hotel->check_out_time ?: '12:00' }})</td>
                 </tr>
                 <tr>
-                    <td style="padding: 10px 0; font-weight: 800;">Total Amount</td>
-                    <td style="padding: 10px 0; text-align: right; font-weight: 900; font-size: 16px; color: #b91c1c;">&#8358;{{ number_format($totalDue, 2) }}</td>
+                    <td style="padding: 8px 0; color: #6b7280; border-bottom: 1px solid #f3f4f6;">Duration</td>
+                    <td style="padding: 8px 0; text-align: right; font-weight: 700; border-bottom: 1px solid #f3f4f6;">{{ $reservation->nights_count }} {{ $reservation->nights_count === 1 ? 'Night' : 'Nights' }}</td>
+                </tr>
+                <tr>
+                    <td style="padding: 10px 0; font-weight: 800;">{{ $totalDue <= 0.01 ? 'Payment Status' : 'Balance Due' }}</td>
+                    @if($totalDue <= 0.01)
+                        <td style="padding: 10px 0; text-align: right; font-weight: 900; font-size: 15px; color: #059669;">&#8358;0.00 (Paid in Full)</td>
+                    @else
+                        <td style="padding: 10px 0; text-align: right; font-weight: 900; font-size: 16px; color: #b91c1c;">&#8358;{{ number_format($totalDue, 2) }}</td>
+                    @endif
                 </tr>
             </table>
 

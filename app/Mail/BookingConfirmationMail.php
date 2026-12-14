@@ -47,6 +47,7 @@ class BookingConfirmationMail extends Mailable implements ShouldQueue
     {
         return new Content(
             view: 'emails.booking-confirmation',
+            text: 'emails.booking-confirmation-text',
         );
     }
 }
