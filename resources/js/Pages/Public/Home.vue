@@ -54,7 +54,7 @@ onMounted(() => {
 
     // Detect Paystack / Flutterwave callback (?booked=RES-...&reference=PSK-... or tx_ref=FLW-...&transaction_id=...)
     const params = new URLSearchParams(window.location.search);
-    const bookedRef = params.get('booked');
+    const bookedRef = (params.get('booked') || '').trim();
     const gatewayStatus = (params.get('status') || '').toLowerCase();
     const payRef = params.get('reference') || params.get('trxref') || params.get('tx_ref') || '';
     const txId = params.get('transaction_id') || '';
@@ -68,32 +68,67 @@ onMounted(() => {
         params.delete('transaction_id');
         const cleanQuery = params.toString();
         const cleanUrl = window.location.pathname + (cleanQuery ? `?${cleanQuery}` : '');
-        window.history.replaceState({}, '', cleanUrl);
 
-        if (['cancelled', 'failed', 'error'].includes(gatewayStatus)) {
-            returnedBookingFailed.value = bookedRef.trim();
-            returnedBookingFailedMsg.value = 'Your online payment was cancelled or failed, so your booking is not confirmed.';
-        } else if (payRef || txId) {
-            // Verify payment directly with Paystack / Flutterwave server-to-server and record it immediately
-            verifyingPayment.value = true;
-            axios.post(route('public.api.bookings.verify-payment', props.hotel.slug), {
-                reference: payRef || null,
-                transaction_id: txId || null,
-            })
-                .then(({ data }) => {
-                    returnedBookingRef.value = data.reservation_number || bookedRef.trim();
-                    returnedBookingAmount.value = data.amount_paid ?? null;
-                    toast.success(data.message || 'Payment verified and booking confirmed!');
+        // Preserve Inertia's history.state while updating its URL so Inertia never restores ?booked=... on refresh
+        try {
+            const nextState = window.history.state && typeof window.history.state === 'object'
+                ? { ...window.history.state, url: cleanUrl }
+                : {};
+            window.history.replaceState(nextState, '', cleanUrl);
+        } catch {
+            window.history.replaceState({}, '', cleanUrl);
+        }
+
+        // Prevent re-showing the confirmation popup if the user refreshes or revisits an old ?booked= URL
+        const ACK_KEY = 'hotelms_ack_booked_refs';
+        let ackedRefs = [];
+        try {
+            ackedRefs = JSON.parse(window.localStorage.getItem(ACK_KEY) || '[]');
+            if (!Array.isArray(ackedRefs)) ackedRefs = [];
+        } catch {
+            ackedRefs = [];
+        }
+
+        const alreadyShown = ackedRefs.includes(bookedRef);
+        const markRefShown = () => {
+            try {
+                const updated = [...new Set([...ackedRefs, bookedRef])].slice(-25);
+                window.localStorage.setItem(ACK_KEY, JSON.stringify(updated));
+            } catch {
+                // Ignore storage errors
+            }
+        };
+
+        if (!alreadyShown) {
+            if (['cancelled', 'failed', 'error'].includes(gatewayStatus)) {
+                markRefShown();
+                returnedBookingFailed.value = bookedRef;
+                returnedBookingFailedMsg.value = 'Your online payment was cancelled or failed, so your booking is not confirmed.';
+            } else if (payRef || txId) {
+                // Verify payment directly with Paystack / Flutterwave server-to-server and record it immediately
+                verifyingPayment.value = true;
+                axios.post(route('public.api.bookings.verify-payment', props.hotel.slug), {
+                    reference: payRef || null,
+                    transaction_id: txId || null,
                 })
-                .catch((err) => {
-                    returnedBookingFailed.value = bookedRef.trim();
-                    returnedBookingFailedMsg.value = err.response?.data?.message || 'We could not verify your online payment. If you were debited, please contact reception with your receipt.';
-                })
-                .finally(() => {
-                    verifyingPayment.value = false;
-                });
-        } else {
-            returnedBookingRef.value = bookedRef.trim();
+                    .then(({ data }) => {
+                        markRefShown();
+                        returnedBookingRef.value = data.reservation_number || bookedRef;
+                        returnedBookingAmount.value = data.amount_paid ?? null;
+                        toast.success(data.message || 'Payment verified and booking confirmed!');
+                    })
+                    .catch((err) => {
+                        markRefShown();
+                        returnedBookingFailed.value = bookedRef;
+                        returnedBookingFailedMsg.value = err.response?.data?.message || 'We could not verify your online payment. If you were debited, please contact reception with your receipt.';
+                    })
+                    .finally(() => {
+                        verifyingPayment.value = false;
+                    });
+            } else {
+                markRefShown();
+                returnedBookingRef.value = bookedRef;
+            }
         }
     }
 });
