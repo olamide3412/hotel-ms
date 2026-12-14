@@ -59,14 +59,14 @@ const submitManual = () => {
 </script>
 
 <template>
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-        <div class="bg-[#13111c] text-[#ecebf6] border border-white/10 rounded-3xl shadow-2xl max-w-md w-full p-5 space-y-4">
-            <div class="flex items-center justify-between pb-2 border-b border-white/10">
-                <h3 class="text-sm font-black flex items-center gap-2">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 dark:bg-black/80 backdrop-blur-sm">
+        <div class="bg-white dark:bg-[#13111c] text-slate-900 dark:text-[#ecebf6] border border-slate-200 dark:border-white/10 rounded-3xl shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/10">
+                <h3 class="text-sm font-black flex items-center gap-2 text-slate-900 dark:text-white">
                     <i class="fa-solid fa-qrcode text-primary"></i>
                     <span>Scan QR / Barcode</span>
                 </h3>
-                <button type="button" @click="emit('close')" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center">
+                <button type="button" @click="emit('close')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/15 text-slate-600 dark:text-white flex items-center justify-center cursor-pointer">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
@@ -76,11 +76,11 @@ const submitManual = () => {
                 <div class="absolute inset-6 border-2 border-primary/70 rounded-xl pointer-events-none"></div>
             </div>
 
-            <p class="text-[11px] text-center opacity-70">{{ statusText }}</p>
+            <p class="text-[11px] text-center text-slate-500 dark:opacity-70">{{ statusText }}</p>
 
             <form @submit.prevent="submitManual" class="flex gap-2 text-xs">
-                <input v-model="manualCode" type="text" placeholder="Or enter item / QR code..." class="flex-1 px-3 py-2 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
-                <button type="submit" class="px-4 py-2 rounded-xl bg-primary text-white font-bold">Go</button>
+                <input v-model="manualCode" type="text" placeholder="Or enter item / QR code..." class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#1a1726] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-primary text-white font-bold cursor-pointer">Go</button>
             </form>
         </div>
     </div>

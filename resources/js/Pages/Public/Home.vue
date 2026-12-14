@@ -712,14 +712,14 @@ const shareStorefront = () => {
     <!-- Verifying Online Payment Spinner Modal -->
     <div
         v-if="verifyingPayment"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 dark:bg-black/75 backdrop-blur-sm"
     >
-        <div class="bg-[#13111c] text-[#ecebf6] border border-white/10 rounded-3xl max-w-sm w-full p-6 text-center space-y-3 shadow-2xl">
-            <div class="w-14 h-14 mx-auto rounded-full bg-primary/20 text-primary flex items-center justify-center text-2xl">
+        <div class="bg-white dark:bg-[#13111c] text-slate-900 dark:text-[#ecebf6] border border-slate-200 dark:border-white/10 rounded-3xl max-w-sm w-full p-6 text-center space-y-3 shadow-2xl">
+            <div class="w-14 h-14 mx-auto rounded-full bg-primary/15 dark:bg-primary/20 text-primary flex items-center justify-center text-2xl">
                 <i class="fa-solid fa-spinner fa-spin"></i>
             </div>
-            <h3 class="text-lg font-black text-white">Verifying Payment...</h3>
-            <p class="text-xs text-[#cbc8dc]">
+            <h3 class="text-lg font-black text-slate-900 dark:text-white">Verifying Payment...</h3>
+            <p class="text-xs text-slate-600 dark:text-[#cbc8dc]">
                 Please wait while we confirm your payment and update your reservation.
             </p>
         </div>
@@ -728,29 +728,29 @@ const shareStorefront = () => {
     <!-- Payment Gateway Return Confirmation Modal (?booked=RES-...) -->
     <div
         v-if="returnedBookingRef"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 dark:bg-black/75 backdrop-blur-sm"
         @click.self="returnedBookingRef = ''"
     >
-        <div class="bg-[#13111c] text-[#ecebf6] border border-emerald-500/30 rounded-3xl max-w-md w-full p-6 text-center space-y-4 shadow-2xl">
-            <div class="w-16 h-16 mx-auto rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-3xl">
+        <div class="bg-white dark:bg-[#13111c] text-slate-900 dark:text-[#ecebf6] border border-emerald-500/30 rounded-3xl max-w-md w-full p-6 text-center space-y-4 shadow-2xl">
+            <div class="w-16 h-16 mx-auto rounded-full bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-3xl">
                 <i class="fa-solid fa-circle-check"></i>
             </div>
             <div class="space-y-1">
-                <h3 class="text-xl font-black text-white">Booking Confirmed!</h3>
-                <p class="text-xs text-[#cbc8dc]">
+                <h3 class="text-xl font-black text-slate-900 dark:text-white">Booking Confirmed!</h3>
+                <p class="text-xs text-slate-600 dark:text-[#cbc8dc]">
                     Thank you for booking with <strong>{{ hotel.name }}</strong>.
-                    <span v-if="returnedBookingAmount">Your payment of <strong class="text-emerald-400">{{ formatNaira(returnedBookingAmount) }}</strong> has been recorded.</span>
+                    <span v-if="returnedBookingAmount">Your payment of <strong class="text-emerald-600 dark:text-emerald-400">{{ formatNaira(returnedBookingAmount) }}</strong> has been recorded.</span>
                     Keep your reference below to check in smoothly at reception.
                 </p>
             </div>
-            <div class="bg-[#1a1726] border border-white/10 rounded-2xl p-4 flex items-center justify-between gap-2 text-xs">
-                <span class="text-[#9893ad]">Booking Reference</span>
+            <div class="bg-slate-50 dark:bg-[#1a1726] border border-slate-200 dark:border-white/10 rounded-2xl p-4 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-500 dark:text-[#9893ad]">Booking Reference</span>
                 <div class="flex items-center gap-2">
-                    <span class="font-mono font-black text-sm text-emerald-400">{{ returnedBookingRef }}</span>
+                    <span class="font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">{{ returnedBookingRef }}</span>
                     <button
                         type="button"
                         @click="copyReturnedRef"
-                        class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold transition cursor-pointer"
+                        class="px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/20 text-slate-800 dark:text-white text-[10px] font-bold transition cursor-pointer"
                     >
                         <i class="fa-regular fa-copy"></i> Copy
                     </button>
@@ -760,7 +760,7 @@ const shareStorefront = () => {
                 <button
                     type="button"
                     @click="returnedBookingRef = ''; showReservationLookup = true"
-                    class="px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold transition cursor-pointer"
+                    class="px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/20 border border-slate-200 dark:border-white/15 text-slate-800 dark:text-white text-xs font-bold transition cursor-pointer"
                 >
                     <i class="fa-solid fa-magnifying-glass mr-1"></i> Lookup / Receipt
                 </button>
@@ -778,16 +778,16 @@ const shareStorefront = () => {
     <!-- Payment Gateway Failed / Cancelled Return Modal -->
     <div
         v-if="returnedBookingFailed"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 dark:bg-black/75 backdrop-blur-sm"
         @click.self="returnedBookingFailed = ''"
     >
-        <div class="bg-[#13111c] text-[#ecebf6] border border-rose-500/40 rounded-3xl max-w-md w-full p-6 text-center space-y-4 shadow-2xl">
-            <div class="w-16 h-16 mx-auto rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center text-3xl">
+        <div class="bg-white dark:bg-[#13111c] text-slate-900 dark:text-[#ecebf6] border border-rose-500/40 rounded-3xl max-w-md w-full p-6 text-center space-y-4 shadow-2xl">
+            <div class="w-16 h-16 mx-auto rounded-full bg-rose-500/15 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center text-3xl">
                 <i class="fa-solid fa-circle-xmark"></i>
             </div>
             <div class="space-y-1">
-                <h3 class="text-xl font-black text-white">Payment Not Completed</h3>
-                <p class="text-xs text-[#cbc8dc]">
+                <h3 class="text-xl font-black text-slate-900 dark:text-white">Payment Not Completed</h3>
+                <p class="text-xs text-slate-600 dark:text-[#cbc8dc]">
                     {{ returnedBookingFailedMsg || 'Your online payment was cancelled or failed, so your booking is not confirmed. Unpaid holds are automatically released if not completed.' }}
                 </p>
             </div>
@@ -802,7 +802,7 @@ const shareStorefront = () => {
                 <button
                     type="button"
                     @click="returnedBookingFailed = ''"
-                    class="px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold transition cursor-pointer"
+                    class="px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/20 border border-slate-200 dark:border-white/15 text-slate-800 dark:text-white text-xs font-bold transition cursor-pointer"
                 >
                     Close
                 </button>

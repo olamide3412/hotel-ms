@@ -56,6 +56,7 @@ const installApp = async () => {
 };
 
 const applyTheme = () => {
+    document.documentElement.setAttribute('data-theme', isDark.value ? 'dark' : 'light');
     if (isDark.value) {
         document.documentElement.classList.add('dark');
     } else {

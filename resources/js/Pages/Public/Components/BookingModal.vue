@@ -413,27 +413,27 @@ const submitBooking = async () => {
 </script>
 
 <template>
-    <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm">
-        <div class="bg-[#13111c] text-[#ecebf6] border-0 sm:border border-white/10 rounded-none sm:rounded-3xl shadow-2xl max-w-2xl w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] flex flex-col overflow-hidden">
+    <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 dark:bg-black/75 backdrop-blur-sm">
+        <div class="bg-white dark:bg-[#13111c] text-slate-900 dark:text-[#ecebf6] border-0 sm:border border-slate-200 dark:border-white/10 rounded-none sm:rounded-3xl shadow-2xl max-w-2xl w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] flex flex-col overflow-hidden">
             <!-- Modal Header + 4-Step Progress Bar -->
-            <div class="px-4 py-3.5 sm:p-5 pt-[max(0.875rem,env(safe-area-inset-top))] sm:pt-5 border-b border-white/10 space-y-2.5 sm:space-y-3 shrink-0">
+            <div class="px-4 py-3.5 sm:p-5 pt-[max(0.875rem,env(safe-area-inset-top))] sm:pt-5 border-b border-slate-200 dark:border-white/10 space-y-2.5 sm:space-y-3 shrink-0">
                 <div class="flex items-center justify-between gap-2">
                     <div class="min-w-0">
-                        <h3 class="text-base sm:text-lg font-black truncate">Reserve Your Stay â€” {{ hotel.name }}</h3>
-                        <p class="text-[11px] text-[#9893ad] truncate">Choose room, pick dates, enter guest details, and confirm.</p>
+                        <h3 class="text-base sm:text-lg font-black truncate text-slate-900 dark:text-white">Reserve Your Stay &mdash; {{ hotel.name }}</h3>
+                        <p class="text-[11px] text-slate-500 dark:text-[#9893ad] truncate">Choose room, pick dates, enter guest details, and confirm.</p>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                         <button
                             v-if="!bookingSuccess"
                             type="button"
                             @click="resetBookingSelection"
-                            class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-[11px] font-bold text-[#cbc8dc] hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+                            class="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/15 border border-slate-200 dark:border-white/10 text-[11px] font-bold text-slate-700 hover:text-slate-900 dark:text-[#cbc8dc] dark:hover:text-white flex items-center gap-1.5 transition cursor-pointer"
                             title="Clear and reset all selections"
                         >
                             <i class="fa-solid fa-rotate-left text-[10px]"></i>
                             <span>Clear</span>
                         </button>
-                        <button type="button" @click="emit('close')" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-sm cursor-pointer">
+                        <button type="button" @click="emit('close')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/15 text-slate-600 dark:text-white flex items-center justify-center text-sm cursor-pointer">
                             <i class="fa-solid fa-xmark"></i>
                         </button>
                     </div>
@@ -441,49 +441,49 @@ const submitBooking = async () => {
 
                 <div class="grid grid-cols-4 gap-2 text-[10px] font-bold uppercase tracking-wider">
                     <div class="space-y-1">
-                        <div :class="stepStatus.rooms ? 'bg-emerald-400' : 'bg-primary'" class="h-1.5 rounded-full"></div>
-                        <span :class="stepStatus.rooms ? 'text-emerald-400' : 'text-white'">1. Rooms</span>
+                        <div :class="stepStatus.rooms ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-primary'" class="h-1.5 rounded-full"></div>
+                        <span :class="stepStatus.rooms ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'">1. Rooms</span>
                     </div>
                     <div class="space-y-1">
-                        <div :class="stepStatus.dates ? 'bg-emerald-400' : 'bg-primary'" class="h-1.5 rounded-full"></div>
-                        <span :class="stepStatus.dates ? 'text-emerald-400' : 'text-white'">2. Nights</span>
+                        <div :class="stepStatus.dates ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-primary'" class="h-1.5 rounded-full"></div>
+                        <span :class="stepStatus.dates ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'">2. Nights</span>
                     </div>
                     <div class="space-y-1">
-                        <div :class="stepStatus.details ? 'bg-emerald-400' : 'bg-white/20'" class="h-1.5 rounded-full"></div>
-                        <span :class="stepStatus.details ? 'text-emerald-400' : 'text-[#9893ad]'">3. Details</span>
+                        <div :class="stepStatus.details ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-slate-200 dark:bg-white/20'" class="h-1.5 rounded-full"></div>
+                        <span :class="stepStatus.details ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-[#9893ad]'">3. Details</span>
                     </div>
                     <div class="space-y-1">
-                        <div :class="bookingSuccess ? 'bg-emerald-400' : 'bg-white/20'" class="h-1.5 rounded-full"></div>
-                        <span :class="bookingSuccess ? 'text-emerald-400' : 'text-[#9893ad]'">4. Pay</span>
+                        <div :class="bookingSuccess ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-slate-200 dark:bg-white/20'" class="h-1.5 rounded-full"></div>
+                        <span :class="bookingSuccess ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-[#9893ad]'">4. Pay</span>
                     </div>
                 </div>
             </div>
 
             <!-- Booking Confirmed State -->
             <div v-if="bookingSuccess" class="p-8 text-center space-y-4 overflow-y-auto">
-                <div class="w-16 h-16 mx-auto rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-3xl">
+                <div class="w-16 h-16 mx-auto rounded-full bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-3xl">
                     <i class="fa-solid fa-circle-check"></i>
                 </div>
-                <h4 class="text-2xl font-black">Reservation Received!</h4>
-                <p class="text-xs text-[#cbc8dc] max-w-md mx-auto">{{ bookingSuccess.message }}</p>
-                <div class="bg-[#1a1726] border border-white/10 rounded-2xl p-4 max-w-sm mx-auto space-y-2 text-xs">
+                <h4 class="text-2xl font-black text-slate-900 dark:text-white">Reservation Received!</h4>
+                <p class="text-xs text-slate-600 dark:text-[#cbc8dc] max-w-md mx-auto">{{ bookingSuccess.message }}</p>
+                <div class="bg-slate-50 dark:bg-[#1a1726] border border-slate-200 dark:border-white/10 rounded-2xl p-4 max-w-sm mx-auto space-y-2 text-xs">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="opacity-60">Booking Reference:</span>
+                        <span class="text-slate-500 dark:opacity-60">Booking Reference:</span>
                         <div class="flex items-center gap-1.5">
-                            <span class="font-mono font-black text-emerald-400">{{ bookingSuccess.reservation_number }}</span>
+                            <span class="font-mono font-black text-emerald-600 dark:text-emerald-400">{{ bookingSuccess.reservation_number }}</span>
                             <button
                                 type="button"
                                 @click="copyReference(bookingSuccess.reservation_number)"
-                                class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-white transition cursor-pointer"
+                                class="px-2 py-0.5 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/20 text-[10px] font-bold text-slate-800 dark:text-white transition cursor-pointer"
                                 title="Copy booking reference"
                             >
                                 <i class="fa-regular fa-copy"></i> Copy
                             </button>
                         </div>
                     </div>
-                    <div class="flex justify-between"><span class="opacity-60">Folio #:</span><span class="font-mono font-bold">{{ bookingSuccess.folio_number }}</span></div>
-                    <div class="flex justify-between"><span class="opacity-60">Total Amount:</span><span class="font-mono font-black text-primary">{{ formatNaira(bookingSuccess.total_due) }}</span></div>
-                    <div v-if="bookingSuccess.email_sent && bookingSuccess.guest_email" class="pt-2 border-t border-white/10 text-[11px] text-emerald-300/90 flex items-center justify-center gap-1.5">
+                    <div class="flex justify-between"><span class="text-slate-500 dark:opacity-60">Folio #:</span><span class="font-mono font-bold">{{ bookingSuccess.folio_number }}</span></div>
+                    <div class="flex justify-between"><span class="text-slate-500 dark:opacity-60">Total Amount:</span><span class="font-mono font-black text-primary">{{ formatNaira(bookingSuccess.total_due) }}</span></div>
+                    <div v-if="bookingSuccess.email_sent && bookingSuccess.guest_email" class="pt-2 border-t border-slate-200 dark:border-white/10 text-[11px] text-emerald-700 dark:text-emerald-300/90 flex items-center justify-center gap-1.5">
                         <i class="fa-solid fa-envelope-circle-check"></i>
                         <span>Confirmation emailed to <strong>{{ bookingSuccess.guest_email }}</strong></span>
                     </div>
@@ -493,9 +493,9 @@ const submitBooking = async () => {
                         v-if="bookingSuccess.slip_url"
                         :href="bookingSuccess.slip_url"
                         target="_blank"
-                        class="px-5 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-xs flex items-center gap-2 transition"
+                        class="px-5 py-3 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/20 border border-slate-200 dark:border-white/15 text-slate-800 dark:text-white font-bold text-xs flex items-center gap-2 transition"
                     >
-                        <i class="fa-solid fa-file-pdf text-rose-400"></i>
+                        <i class="fa-solid fa-file-pdf text-rose-500 dark:text-rose-400"></i>
                         <span>Download Booking Slip (PDF)</span>
                     </a>
                     <button type="button" @click="emit('close')" class="px-8 py-3 rounded-full bg-primary hover:bg-primary-dark text-white font-bold text-xs cursor-pointer">
@@ -510,7 +510,7 @@ const submitBooking = async () => {
                 <div class="space-y-2.5">
                     <div class="flex items-center gap-2">
                         <span class="w-5 h-5 rounded-full bg-primary text-white text-[10px] font-black flex items-center justify-center">1</span>
-                        <label class="text-xs font-black text-white">Choose a room</label>
+                        <label class="text-xs font-black text-slate-900 dark:text-white">Choose a room</label>
                     </div>
                     <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
                         <button
@@ -518,18 +518,20 @@ const submitBooking = async () => {
                             :key="rt.id"
                             type="button"
                             @click="selectedRoomTypeId = rt.id"
-                            :class="selectedRoomTypeId === rt.id ? 'border-emerald-400 ring-2 ring-emerald-400/30 bg-[#1a1726]' : 'border-white/10 bg-[#1a1726] hover:border-white/30'"
-                            class="rounded-2xl border overflow-hidden text-left transition flex flex-col group"
+                            :class="selectedRoomTypeId === rt.id
+                                ? 'border-emerald-500 dark:border-emerald-400 ring-2 ring-emerald-500/25 dark:ring-emerald-400/30 bg-white dark:bg-[#1a1726] shadow-sm'
+                                : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1a1726] hover:border-slate-300 dark:hover:border-white/30'"
+                            class="rounded-2xl border overflow-hidden text-left transition flex flex-col group cursor-pointer"
                         >
                             <!-- Room Type Image -->
-                            <div class="relative h-28 w-full bg-gradient-to-br from-[#231e36] to-[#0b0a12] overflow-hidden">
+                            <div class="relative h-28 w-full bg-gradient-to-br from-slate-200 to-slate-300 dark:from-[#231e36] dark:to-[#0b0a12] overflow-hidden">
                                 <img
                                     v-if="rt.images?.length"
                                     :src="`/storage/${rt.images[0]}`"
                                     :alt="rt.name"
                                     class="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                                 />
-                                <div v-else class="w-full h-full flex flex-col items-center justify-center text-white/25">
+                                <div v-else class="w-full h-full flex flex-col items-center justify-center text-slate-400 dark:text-white/25">
                                     <i class="fa-solid fa-bed text-2xl"></i>
                                 </div>
 
@@ -544,7 +546,7 @@ const submitBooking = async () => {
                                 <!-- Green Checkmark (Top Right when selected) -->
                                 <span
                                     v-if="selectedRoomTypeId === rt.id"
-                                    class="absolute top-2 right-2 w-6 h-6 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-xs font-black shadow"
+                                    class="absolute top-2 right-2 w-6 h-6 rounded-full bg-emerald-500 text-white dark:text-slate-950 flex items-center justify-center text-xs font-black shadow"
                                 >
                                     <i class="fa-solid fa-check"></i>
                                 </span>
@@ -552,46 +554,46 @@ const submitBooking = async () => {
 
                             <!-- Card Footer -->
                             <div class="p-3 space-y-0.5">
-                                <div class="font-extrabold text-xs sm:text-sm text-white truncate">{{ rt.name }}</div>
-                                <div class="text-[11px] text-[#9893ad]">{{ rt.max_occupancy }} Guests</div>
+                                <div class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white truncate">{{ rt.name }}</div>
+                                <div class="text-[11px] text-slate-500 dark:text-[#9893ad]">{{ rt.max_occupancy }} Guests</div>
                                 <div class="pt-1 flex items-baseline gap-1">
-                                    <span class="font-mono font-black text-sm text-white">{{ formatNaira(rt.base_rate) }}</span>
-                                    <span class="text-[10px] text-[#9893ad]">/night</span>
+                                    <span class="font-mono font-black text-sm text-slate-900 dark:text-white">{{ formatNaira(rt.base_rate) }}</span>
+                                    <span class="text-[10px] text-slate-500 dark:text-[#9893ad]">/night</span>
                                 </div>
                             </div>
                         </button>
                     </div>
                     <!-- Live Availability & Room Quantity Stepper -->
-                    <div class="bg-[#1a1726] border border-white/10 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div class="bg-slate-50 dark:bg-[#1a1726] border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
                         <div class="space-y-0.5">
-                            <div class="text-xs font-extrabold text-white flex items-center gap-2">
+                            <div class="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                                 <span>Number of Rooms</span>
                                 <span
                                     v-if="availableCount !== null && availableCount > 1"
-                                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"
                                 >
                                     {{ availableCount }} available
                                 </span>
                                 <span
                                     v-else-if="availableCount === 1"
-                                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30"
                                 >
                                     Only 1 room left!
                                 </span>
                                 <span
                                     v-else-if="availableCount === 0"
-                                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30"
                                 >
                                     Sold out for dates
                                 </span>
                             </div>
-                            <div class="text-[11px] text-[#9893ad]">
+                            <div class="text-[11px] text-slate-500 dark:text-[#9893ad]">
                                 <template v-if="availableCount === 0">
                                     No available room for selected days &middot; see suggested options below
                                 </template>
                                 <template v-else>
                                     {{ formatNaira(selectedRoomType?.base_rate || 0) }}/night &times; {{ nightsCount }} {{ nightsCount === 1 ? 'night' : 'nights' }} &times; {{ roomCount }} {{ roomCount === 1 ? 'room' : 'rooms' }}
-                                    <span class="text-emerald-400/90 ml-1">&middot; Best clean room auto-assigned</span>
+                                    <span class="text-emerald-600 dark:text-emerald-400/90 ml-1">&middot; Best clean room auto-assigned</span>
                                 </template>
                             </div>
                         </div>
@@ -601,16 +603,16 @@ const submitBooking = async () => {
                                 type="button"
                                 @click="decrementRooms"
                                 :disabled="roomCount <= 1 || availableCount === 0"
-                                class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white font-black text-sm flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                                class="w-8 h-8 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/20 text-slate-900 dark:text-white font-black text-sm flex items-center justify-center disabled:opacity-35 cursor-pointer"
                             >
                                 &minus;
                             </button>
-                            <span class="w-8 text-center font-mono font-black text-sm text-white">{{ availableCount === 0 ? 0 : roomCount }}</span>
+                            <span class="w-8 text-center font-mono font-black text-sm text-slate-900 dark:text-white">{{ availableCount === 0 ? 0 : roomCount }}</span>
                             <button
                                 type="button"
                                 @click="incrementRooms"
                                 :disabled="availableCount === 0 || roomCount >= maxSelectableRooms"
-                                class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white font-black text-sm flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                                class="w-8 h-8 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/20 text-slate-900 dark:text-white font-black text-sm flex items-center justify-center disabled:opacity-35 cursor-pointer"
                             >
                                 +
                             </button>
@@ -621,23 +623,25 @@ const submitBooking = async () => {
                 <!-- Step 2: Interactive Availability Calendar + Quick-Nights + Date Inputs -->
                 <div class="space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <label class="text-[11px] font-black uppercase tracking-wider text-[#cbc8dc]">2. Pick Dates ({{ nightsCount }} {{ nightsCount === 1 ? 'Night' : 'Nights' }})</label>
+                        <label class="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-[#cbc8dc]">2. Pick Dates ({{ nightsCount }} {{ nightsCount === 1 ? 'Night' : 'Nights' }})</label>
                         <div class="flex items-center gap-2">
-                            <button type="button" @click="changeMonth(-1)" class="w-7 h-7 rounded-lg bg-[#1a1726] hover:bg-white/10 cursor-pointer">&lsaquo;</button>
-                            <span class="font-mono font-bold text-xs">{{ calendarMonth }}</span>
-                            <button type="button" @click="changeMonth(1)" class="w-7 h-7 rounded-lg bg-[#1a1726] hover:bg-white/10 cursor-pointer">&rsaquo;</button>
+                            <button type="button" @click="changeMonth(-1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#1a1726] dark:hover:bg-white/10 text-slate-700 dark:text-white cursor-pointer">&lsaquo;</button>
+                            <span class="font-mono font-bold text-xs text-slate-800 dark:text-white">{{ calendarMonth }}</span>
+                            <button type="button" @click="changeMonth(1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#1a1726] dark:hover:bg-white/10 text-slate-700 dark:text-white cursor-pointer">&rsaquo;</button>
                         </div>
                     </div>
 
                     <!-- Quick-Nights Selector Pills -->
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-[10px] uppercase tracking-wider text-[#9893ad] font-bold mr-1">Quick Stay:</span>
+                        <span class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-[#9893ad] font-bold mr-1">Quick Stay:</span>
                         <button
                             v-for="n in quickNightOptions"
                             :key="n"
                             type="button"
                             @click="applyQuickNights(n)"
-                            :class="nightsCount === n ? 'bg-primary text-white border-primary' : 'bg-[#1a1726] text-[#cbc8dc] border-white/10 hover:border-white/30'"
+                            :class="nightsCount === n
+                                ? 'bg-primary text-white border-primary'
+                                : 'bg-slate-50 dark:bg-[#1a1726] text-slate-700 dark:text-[#cbc8dc] border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/30'"
                             class="px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer"
                         >
                             {{ n }} {{ n === 1 ? 'Night' : 'Nights' }}
@@ -647,23 +651,23 @@ const submitBooking = async () => {
                     <!-- Booking Window Info & Limit Guard -->
                     <div
                         v-if="maxAdvanceDays > 0 || maxStayNights > 0"
-                        class="text-[11px] text-[#9893ad] flex flex-wrap items-center gap-x-2 gap-y-0.5"
+                        class="text-[11px] text-slate-500 dark:text-[#9893ad] flex flex-wrap items-center gap-x-2 gap-y-0.5"
                     >
                         <i class="fa-solid fa-circle-info text-primary"></i>
                         <span v-if="maxAdvanceDays > 0">
-                            Online check-in open up to <strong class="text-white">{{ maxAdvanceDays }} days</strong> ahead (through <strong class="text-white">{{ formatShortDate(maxCheckInDate) }}</strong>)
+                            Online check-in open up to <strong class="text-slate-900 dark:text-white">{{ maxAdvanceDays }} days</strong> ahead (through <strong class="text-slate-900 dark:text-white">{{ formatShortDate(maxCheckInDate) }}</strong>)
                         </span>
                         <span v-if="maxAdvanceDays > 0 && maxStayNights > 0">&middot;</span>
                         <span v-if="maxStayNights > 0">
-                            Max <strong class="text-white">{{ maxStayNights }} nights</strong> per online stay
+                            Max <strong class="text-slate-900 dark:text-white">{{ maxStayNights }} nights</strong> per online stay
                         </span>
                     </div>
 
                     <div
                         v-if="isBeyondAdvanceLimit || isBeyondMaxNights"
-                        class="p-3 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-200 text-[11px] font-semibold flex items-center gap-2"
+                        class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 text-[11px] font-semibold flex items-center gap-2"
                     >
-                        <i class="fa-solid fa-triangle-exclamation text-amber-400"></i>
+                        <i class="fa-solid fa-triangle-exclamation text-amber-600 dark:text-amber-400"></i>
                         <span v-if="isBeyondAdvanceLimit">
                             Online check-in must be on or before <strong>{{ maxCheckInDate }}</strong> ({{ maxAdvanceDays }} days ahead). Contact reception for longer-range bookings.
                         </span>
@@ -675,17 +679,17 @@ const submitBooking = async () => {
                     <!-- Smart Availability Advisor: No Available Room + Night Breakdown + Guided Next Steps -->
                     <div
                         v-if="availableCount === 0 || conflictingDates.length > 0"
-                        class="p-4 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-rose-100 space-y-3"
+                        class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-500/40 text-rose-900 dark:text-rose-100 space-y-3"
                     >
                         <div class="flex items-start gap-2.5">
-                            <div class="w-7 h-7 rounded-xl bg-rose-500/20 text-rose-300 flex items-center justify-center shrink-0 mt-0.5">
+                            <div class="w-7 h-7 rounded-xl bg-rose-500/15 dark:bg-rose-500/20 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0 mt-0.5">
                                 <i class="fa-solid fa-calendar-xmark text-sm"></i>
                             </div>
                             <div class="space-y-0.5 min-w-0">
-                                <div class="text-xs font-black text-white">
+                                <div class="text-xs font-black text-rose-950 dark:text-white">
                                     No available {{ selectedRoomType?.name || 'room' }} for selected days
                                 </div>
-                                <p class="text-[11px] text-rose-200/95 leading-relaxed">
+                                <p class="text-[11px] text-rose-800 dark:text-rose-200/95 leading-relaxed">
                                     {{ availabilitySuggestions?.reason || `Booked date(s) in your range: ${conflictingDates.join(', ')}.` }}
                                 </p>
                             </div>
@@ -693,7 +697,7 @@ const submitBooking = async () => {
 
                         <!-- Visual Night-by-Night Strip -->
                         <div v-if="stayBreakdown.length > 0 && stayBreakdown.length <= 14" class="space-y-1.5">
-                            <div class="text-[10px] font-bold uppercase tracking-wider text-rose-200/75">
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-200/75">
                                 Your {{ stayBreakdown.length }}-Night Breakdown
                             </div>
                             <div class="flex flex-wrap gap-1.5">
@@ -701,11 +705,11 @@ const submitBooking = async () => {
                                     v-for="night in stayBreakdown"
                                     :key="night.date"
                                     :class="night.is_available
-                                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
-                                        : 'bg-rose-500/25 border-rose-400/50 text-rose-200'"
+                                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
+                                        : 'bg-rose-500/15 dark:bg-rose-500/25 border-rose-400/50 text-rose-800 dark:text-rose-200'"
                                     class="px-2.5 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1.5"
                                 >
-                                    <i :class="night.is_available ? 'fa-solid fa-check text-emerald-400' : 'fa-solid fa-xmark text-rose-400'"></i>
+                                    <i :class="night.is_available ? 'fa-solid fa-check text-emerald-600 dark:text-emerald-400' : 'fa-solid fa-xmark text-rose-600 dark:text-rose-400'"></i>
                                     <span>Night {{ night.night_number }} ({{ formatShortDate(night.date) }})</span>
                                     <span class="opacity-75">{{ night.is_available ? 'Open' : 'Booked' }}</span>
                                 </div>
@@ -715,9 +719,9 @@ const submitBooking = async () => {
                         <!-- Guided Next Steps -->
                         <div
                             v-if="availabilitySuggestions && (availabilitySuggestions.shorten_stay || availabilitySuggestions.next_consecutive_window || availabilitySuggestions.alternative_room_types?.length)"
-                            class="pt-2.5 border-t border-rose-500/25 space-y-2"
+                            class="pt-2.5 border-t border-rose-300/60 dark:border-rose-500/25 space-y-2"
                         >
-                            <div class="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                            <div class="text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-300">
                                 What you can do next:
                             </div>
                             <div class="flex flex-wrap gap-2">
@@ -726,9 +730,9 @@ const submitBooking = async () => {
                                     v-if="availabilitySuggestions.shorten_stay"
                                     type="button"
                                     @click="applyShortenStay"
-                                    class="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-100 text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer"
+                                    class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 dark:bg-emerald-500/20 dark:hover:bg-emerald-500/30 border border-emerald-500/40 dark:border-emerald-400/40 text-emerald-900 dark:text-emerald-100 text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer"
                                 >
-                                    <i class="fa-solid fa-scissors text-emerald-300"></i>
+                                    <i class="fa-solid fa-scissors text-emerald-600 dark:text-emerald-300"></i>
                                     <span>
                                         Book {{ availabilitySuggestions.shorten_stay.nights }} open
                                         {{ availabilitySuggestions.shorten_stay.nights === 1 ? 'night' : 'nights' }}
@@ -741,9 +745,9 @@ const submitBooking = async () => {
                                     v-if="availabilitySuggestions.next_consecutive_window"
                                     type="button"
                                     @click="jumpToNextAvailable"
-                                    class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-100 text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer"
+                                    class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 border border-amber-500/40 dark:border-amber-400/40 text-amber-900 dark:text-amber-100 text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer"
                                 >
-                                    <i class="fa-solid fa-calendar-arrow-down fa-calendar-days text-amber-300"></i>
+                                    <i class="fa-solid fa-calendar-arrow-down fa-calendar-days text-amber-600 dark:text-amber-300"></i>
                                     <span>
                                         Shift {{ availabilitySuggestions.next_consecutive_window.nights }}-night stay to
                                         {{ formatShortDate(availabilitySuggestions.next_consecutive_window.arrival_date) }} &rarr; {{ formatShortDate(availabilitySuggestions.next_consecutive_window.departure_date) }}
@@ -753,7 +757,7 @@ const submitBooking = async () => {
 
                             <!-- Option 3: Switch to an available alternative Room Type for the exact same dates -->
                             <div v-if="availabilitySuggestions.alternative_room_types?.length" class="space-y-1.5 pt-1">
-                                <div class="text-[10px] text-rose-200/80 font-semibold">
+                                <div class="text-[10px] text-rose-700 dark:text-rose-200/80 font-semibold">
                                     Or switch to another room type available for {{ formatShortDate(arrivalDate) }} &rarr; {{ formatShortDate(departureDate) }}:
                                 </div>
                                 <div class="flex flex-wrap gap-2">
@@ -762,20 +766,20 @@ const submitBooking = async () => {
                                         :key="alt.id"
                                         type="button"
                                         @click="switchToAlternativeRoomType(alt.id)"
-                                        class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-bold flex items-center gap-2 transition cursor-pointer"
+                                        class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-white/10 dark:hover:bg-white/20 border border-slate-200 dark:border-white/15 text-slate-900 dark:text-white text-[11px] font-bold flex items-center gap-2 transition cursor-pointer"
                                     >
                                         <i class="fa-solid fa-repeat text-primary"></i>
                                         <span>{{ alt.name }}</span>
-                                        <span class="font-mono text-emerald-300">{{ formatNaira(alt.base_rate) }}/night</span>
-                                        <span class="text-[10px] text-white/70">({{ alt.available_count }} left)</span>
+                                        <span class="font-mono text-emerald-700 dark:text-emerald-300">{{ formatNaira(alt.base_rate) }}/night</span>
+                                        <span class="text-[10px] text-slate-500 dark:text-white/70">({{ alt.available_count }} left)</span>
                                     </button>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="bg-[#1a1726] border border-white/10 rounded-2xl p-3">
-                        <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold opacity-50 mb-2">
+                    <div class="bg-slate-50 dark:bg-[#1a1726] border border-slate-200 dark:border-white/10 rounded-2xl p-3">
+                        <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-500 dark:text-[#ecebf6]/50 mb-2">
                             <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
                         </div>
                         <div class="grid grid-cols-7 gap-1 text-center text-xs">
@@ -788,9 +792,9 @@ const submitBooking = async () => {
                                     @click="pickCalendarDay(cell)"
                                     :class="{
                                         'bg-primary text-white font-black': cell.isSelected,
-                                        'bg-rose-950/60 text-rose-400 line-through cursor-not-allowed': cell.isBooked && !cell.isSelected,
-                                        'opacity-30 cursor-not-allowed': (cell.isPast || (cell.isTooFar && !pickingEndNight)) && !cell.isBooked && !cell.isSelected,
-                                        'hover:bg-white/10 text-[#ecebf6]': !cell.isPast && !cell.isBooked && !(cell.isTooFar && !pickingEndNight) && !cell.isSelected,
+                                        'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 line-through cursor-not-allowed': cell.isBooked && !cell.isSelected,
+                                        'opacity-30 cursor-not-allowed text-slate-500 dark:text-[#ecebf6]': (cell.isPast || (cell.isTooFar && !pickingEndNight)) && !cell.isBooked && !cell.isSelected,
+                                        'hover:bg-slate-200 dark:hover:bg-white/10 text-slate-800 dark:text-[#ecebf6] cursor-pointer': !cell.isPast && !cell.isBooked && !(cell.isTooFar && !pickingEndNight) && !cell.isSelected,
                                     }"
                                     class="h-8 rounded-lg font-semibold transition"
                                 >
@@ -798,14 +802,14 @@ const submitBooking = async () => {
                                 </button>
                             </template>
                         </div>
-                        <div class="flex items-center gap-4 text-[10px] opacity-75 mt-2.5 pt-2 border-t border-white/10">
+                        <div class="flex items-center gap-4 text-[10px] text-slate-600 dark:text-[#ecebf6]/75 mt-2.5 pt-2 border-t border-slate-200 dark:border-white/10">
                             <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-primary"></span> Selected</span>
-                            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-rose-950 border border-rose-500/40"></span> Booked</span>
+                            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-rose-100 dark:bg-rose-950 border border-rose-400 dark:border-rose-500/40"></span> Booked</span>
                             <span v-if="loadingCalendar" class="italic">Syncing...</span>
                             <button
                                 type="button"
                                 @click="resetDates"
-                                class="ml-auto text-[11px] font-bold text-amber-300 hover:text-amber-200 hover:underline cursor-pointer"
+                                class="ml-auto text-[11px] font-bold text-amber-600 hover:text-amber-700 dark:text-amber-300 dark:hover:text-amber-200 hover:underline cursor-pointer"
                             >
                                 Reset Dates
                             </button>
@@ -814,30 +818,30 @@ const submitBooking = async () => {
 
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                         <div>
-                            <label class="block text-[10px] uppercase opacity-60 mb-1">Check-In</label>
-                            <input v-model="arrivalDate" :min="today" :max="maxCheckInDate || undefined" type="date" required style="color-scheme: dark" class="w-full px-3 py-2 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
+                            <label class="block text-[10px] uppercase text-slate-500 dark:text-[#ecebf6]/60 mb-1">Check-In</label>
+                            <input v-model="arrivalDate" :min="today" :max="maxCheckInDate || undefined" type="date" required class="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1a1726] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark]" />
                         </div>
                         <div>
-                            <label class="block text-[10px] uppercase opacity-60 mb-1">Check-Out</label>
-                            <input v-model="departureDate" :min="arrivalDate" :max="maxCheckOutDate || undefined" type="date" required style="color-scheme: dark" class="w-full px-3 py-2 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
+                            <label class="block text-[10px] uppercase text-slate-500 dark:text-[#ecebf6]/60 mb-1">Check-Out</label>
+                            <input v-model="departureDate" :min="arrivalDate" :max="maxCheckOutDate || undefined" type="date" required class="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1a1726] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white [color-scheme:light] dark:[color-scheme:dark]" />
                         </div>
                         <div>
-                            <label class="block text-[10px] uppercase opacity-60 mb-1">Adults</label>
-                            <input v-model.number="adults" type="number" min="1" max="20" class="w-full px-3 py-2 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
+                            <label class="block text-[10px] uppercase text-slate-500 dark:text-[#ecebf6]/60 mb-1">Adults</label>
+                            <input v-model.number="adults" type="number" min="1" max="20" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1a1726] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white" />
                         </div>
                         <div>
-                            <label class="block text-[10px] uppercase opacity-60 mb-1">Children</label>
-                            <input v-model.number="children" type="number" min="0" max="20" class="w-full px-3 py-2 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
+                            <label class="block text-[10px] uppercase text-slate-500 dark:text-[#ecebf6]/60 mb-1">Children</label>
+                            <input v-model.number="children" type="number" min="0" max="20" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#1a1726] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white" />
                         </div>
                     </div>
 
                     <!-- Room Occupancy / Guest Capacity Guard -->
                     <div
                         v-if="exceedsGuestCapacity"
-                        class="p-3 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-200 text-[11px] flex flex-wrap items-center justify-between gap-2"
+                        class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 text-[11px] flex flex-wrap items-center justify-between gap-2"
                     >
                         <div class="flex items-center gap-2">
-                            <i class="fa-solid fa-users text-amber-400"></i>
+                            <i class="fa-solid fa-users text-amber-600 dark:text-amber-400"></i>
                             <span>
                                 {{ roomCount }} &times; {{ selectedRoomType?.name || 'Room' }} fits up to <strong>{{ maxGuestsCapacity }} guests</strong> (you entered <strong>{{ totalGuestsCount }}</strong>).
                             </span>
@@ -846,7 +850,7 @@ const submitBooking = async () => {
                             v-if="roomCount < maxSelectableRooms"
                             type="button"
                             @click="incrementRooms"
-                            class="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/40 text-amber-100 text-[10px] font-black transition cursor-pointer"
+                            class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 dark:bg-amber-500/25 dark:hover:bg-amber-500/35 border border-amber-500/40 dark:border-amber-400/40 text-amber-900 dark:text-amber-100 text-[10px] font-black transition cursor-pointer"
                         >
                             + Add 1 Room
                         </button>
@@ -855,14 +859,14 @@ const submitBooking = async () => {
 
                 <!-- Step 3: Guest Details & Refundable Caution Fee -->
                 <div class="space-y-3">
-                    <label class="block text-[11px] font-black uppercase tracking-wider text-[#cbc8dc]">3. Guest Information</label>
+                    <label class="block text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-[#cbc8dc]">3. Guest Information</label>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <input v-model="guestFirstName" type="text" required placeholder="First Name *" class="w-full px-3.5 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
-                        <input v-model="guestLastName" type="text" required placeholder="Last Name *" class="w-full px-3.5 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
-                        <input v-model="guestPhone" type="text" required placeholder="Phone (+234 800 000 0000) *" class="w-full px-3.5 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
-                        <input v-model="guestEmail" type="email" required placeholder="Email Address *" class="w-full px-3.5 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
+                        <input v-model="guestFirstName" type="text" required placeholder="First Name *" class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1a1726] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500" />
+                        <input v-model="guestLastName" type="text" required placeholder="Last Name *" class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1a1726] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500" />
+                        <input v-model="guestPhone" type="text" required placeholder="Phone (+234 800 000 0000) *" class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1a1726] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500" />
+                        <input v-model="guestEmail" type="email" required placeholder="Email Address *" class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1a1726] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500" />
                     </div>
-                    <input v-model="specialRequests" type="text" placeholder="Special requests (e.g. Early check-in, airport pickup)..." class="w-full px-3.5 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white" />
+                    <input v-model="specialRequests" type="text" placeholder="Special requests (e.g. Early check-in, airport pickup)..." class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1a1726] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500" />
 
                     <!-- Promo / Coupon Code -->
                     <div class="flex gap-2">
@@ -870,48 +874,50 @@ const submitBooking = async () => {
                             v-model="promoCodeInput"
                             type="text"
                             placeholder="Referral or Promo Code (optional)"
-                            class="flex-1 px-3.5 py-2.5 rounded-xl bg-[#1a1726] border border-white/10 text-white uppercase font-mono"
+                            class="flex-1 px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1a1726] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 uppercase font-mono"
                         />
                         <button
                             type="button"
                             @click="applyPromoCode"
                             :disabled="applyingPromo"
-                            class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold transition"
+                            class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/20 text-slate-900 dark:text-white font-bold transition cursor-pointer"
                         >
                             {{ applyingPromo ? '...' : 'Apply' }}
                         </button>
                     </div>
 
                     <!-- Refundable Caution Fee (Nigerian Hospitality Standard) -->
-                    <div v-if="Number(hotel.caution_fee_amount || 0) > 0" class="bg-[#1a1726] border border-amber-500/30 rounded-2xl p-4 space-y-3">
+                    <div v-if="Number(hotel.caution_fee_amount || 0) > 0" class="bg-amber-50/70 dark:bg-[#1a1726] border border-amber-300 dark:border-amber-500/30 rounded-2xl p-4 space-y-3">
                         <label class="flex items-center justify-between gap-3 cursor-pointer">
                             <div>
-                                <div class="font-bold text-amber-300">Refundable Caution Fee ({{ formatNaira(hotel.caution_fee_amount) }})</div>
-                                <div class="text-[11px] opacity-70">Refunded automatically to your Nigerian bank account upon room inspection at checkout.</div>
+                                <div class="font-bold text-amber-800 dark:text-amber-300">Refundable Caution Fee ({{ formatNaira(hotel.caution_fee_amount) }})</div>
+                                <div class="text-[11px] text-slate-600 dark:text-[#ecebf6]/70">Refunded automatically to your Nigerian bank account upon room inspection at checkout.</div>
                             </div>
                             <input v-model="includeCautionFee" type="checkbox" class="rounded text-primary w-4 h-4" />
                         </label>
 
-                        <div v-if="includeCautionFee" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-white/10">
-                            <select v-model="refundBankName" class="px-3 py-2 rounded-xl bg-[#0b0a12] border border-white/10 text-white">
+                        <div v-if="includeCautionFee" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-amber-200 dark:border-white/10">
+                            <select v-model="refundBankName" class="px-3 py-2 rounded-xl bg-white dark:bg-[#0b0a12] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white">
                                 <option v-for="b in banks" :key="b" :value="b">{{ b }}</option>
                             </select>
-                            <input v-model="refundAccountNumber" type="text" maxlength="10" placeholder="10-Digit NUBAN" class="px-3 py-2 rounded-xl bg-[#0b0a12] border border-white/10 text-white font-mono" />
-                            <input v-model="refundAccountName" type="text" placeholder="Account Holder Name" class="px-3 py-2 rounded-xl bg-[#0b0a12] border border-white/10 text-white" />
+                            <input v-model="refundAccountNumber" type="text" maxlength="10" placeholder="10-Digit NUBAN" class="px-3 py-2 rounded-xl bg-white dark:bg-[#0b0a12] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 font-mono" />
+                            <input v-model="refundAccountName" type="text" placeholder="Account Holder Name" class="px-3 py-2 rounded-xl bg-white dark:bg-[#0b0a12] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400" />
                         </div>
                     </div>
                 </div>
 
                 <!-- Step 4: Payment Option -->
                 <div class="space-y-2.5">
-                    <label class="block text-[11px] font-black uppercase tracking-wider text-[#cbc8dc]">4. Choose Payment Option</label>
+                    <label class="block text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-[#cbc8dc]">4. Choose Payment Option</label>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <button
                             v-if="hasPaystack"
                             type="button"
                             @click="paymentOption = 'paystack'"
-                            :class="paymentOption === 'paystack' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-[#1a1726] text-[#cbc8dc]'"
-                            class="p-3 rounded-xl border font-bold text-center transition"
+                            :class="paymentOption === 'paystack'
+                                ? 'border-primary bg-primary/10 dark:bg-primary/15 text-primary dark:text-white'
+                                : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1a1726] text-slate-700 dark:text-[#cbc8dc] hover:border-slate-300 dark:hover:border-white/25'"
+                            class="p-3 rounded-xl border font-bold text-center transition cursor-pointer"
                         >
                             ðŸ’³ Pay via Paystack
                         </button>
@@ -919,8 +925,10 @@ const submitBooking = async () => {
                             v-if="hasFlutterwave"
                             type="button"
                             @click="paymentOption = 'flutterwave'"
-                            :class="paymentOption === 'flutterwave' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-[#1a1726] text-[#cbc8dc]'"
-                            class="p-3 rounded-xl border font-bold text-center transition"
+                            :class="paymentOption === 'flutterwave'
+                                ? 'border-primary bg-primary/10 dark:bg-primary/15 text-primary dark:text-white'
+                                : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1a1726] text-slate-700 dark:text-[#cbc8dc] hover:border-slate-300 dark:hover:border-white/25'"
+                            class="p-3 rounded-xl border font-bold text-center transition cursor-pointer"
                         >
                             âš¡ Pay via Flutterwave
                         </button>
@@ -928,7 +936,9 @@ const submitBooking = async () => {
                             v-if="hasPayAtReception"
                             type="button"
                             @click="paymentOption = 'pay_at_hotel'"
-                            :class="paymentOption === 'pay_at_hotel' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-[#1a1726] text-[#cbc8dc]'"
+                            :class="paymentOption === 'pay_at_hotel'
+                                ? 'border-primary bg-primary/10 dark:bg-primary/15 text-primary dark:text-white'
+                                : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1a1726] text-slate-700 dark:text-[#cbc8dc] hover:border-slate-300 dark:hover:border-white/25'"
                             class="p-3 rounded-xl border font-bold text-center transition cursor-pointer"
                         >
                             ðŸ¨ Pay at Reception
@@ -936,48 +946,48 @@ const submitBooking = async () => {
                     </div>
                     <div
                         v-if="!hasAnyPaymentOption"
-                        class="p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-200 text-xs font-semibold"
+                        class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-500/40 text-rose-800 dark:text-rose-200 text-xs font-semibold"
                     >
                         No online payment options are currently enabled for this hotel. Please contact reception to book.
                     </div>
                 </div>
 
                 <!-- Customizable Check-In / Check-Out Times & Policy Notice -->
-                <div class="bg-[#1a1726]/80 border border-white/10 rounded-2xl p-3.5 space-y-1.5 text-[11px] text-[#cbc8dc]">
-                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-bold text-white">
+                <div class="bg-slate-50 dark:bg-[#1a1726]/80 border border-slate-200 dark:border-white/10 rounded-2xl p-3.5 space-y-1.5 text-[11px] text-slate-600 dark:text-[#cbc8dc]">
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 font-bold text-slate-900 dark:text-white">
                         <span class="flex items-center gap-1.5">
-                            <i class="fa-regular fa-clock text-emerald-400"></i>
+                            <i class="fa-regular fa-clock text-emerald-600 dark:text-emerald-400"></i>
                             Check-In: {{ formatTime12h(hotel.check_in_time || '14:00') }}
                         </span>
                         <span class="flex items-center gap-1.5">
-                            <i class="fa-regular fa-clock text-amber-400"></i>
+                            <i class="fa-regular fa-clock text-amber-600 dark:text-amber-400"></i>
                             Check-Out: {{ formatTime12h(hotel.check_out_time || '12:00') }}
                         </span>
                     </div>
-                    <p v-if="hotel.booking_policy" class="text-[11px] text-[#9893ad] leading-relaxed">
+                    <p v-if="hotel.booking_policy" class="text-[11px] text-slate-500 dark:text-[#9893ad] leading-relaxed">
                         {{ hotel.booking_policy }}
                     </p>
                 </div>
 
                 <!-- Price Breakdown Card -->
-                <div class="bg-[#0b0a12] border border-white/10 rounded-2xl p-4 space-y-2">
-                    <div class="flex justify-between text-[#cbc8dc]">
+                <div class="bg-slate-100/80 dark:bg-[#0b0a12] border border-slate-200 dark:border-white/10 rounded-2xl p-4 space-y-2">
+                    <div class="flex justify-between text-slate-600 dark:text-[#cbc8dc]">
                         <span>{{ roomCount }} {{ roomCount === 1 ? 'Room' : 'Rooms' }} &times; {{ nightsCount }} {{ nightsCount === 1 ? 'night' : 'nights' }}</span>
-                        <span class="font-mono">{{ formatNaira(roomSubtotal) }}</span>
+                        <span class="font-mono text-slate-900 dark:text-[#ecebf6]">{{ formatNaira(roomSubtotal) }}</span>
                     </div>
-                    <div class="flex justify-between text-[#cbc8dc]">
+                    <div class="flex justify-between text-slate-600 dark:text-[#cbc8dc]">
                         <span>VAT, Service Charge &amp; Consumption Tax</span>
-                        <span class="font-mono">{{ formatNaira(taxesAmount) }}</span>
+                        <span class="font-mono text-slate-900 dark:text-[#ecebf6]">{{ formatNaira(taxesAmount) }}</span>
                     </div>
-                    <div v-if="cautionAmount > 0" class="flex justify-between text-amber-300">
+                    <div v-if="cautionAmount > 0" class="flex justify-between text-amber-700 dark:text-amber-300">
                         <span>Refundable Caution Fee</span>
                         <span class="font-mono">{{ formatNaira(cautionAmount) }}</span>
                     </div>
-                    <div v-if="promoDiscountAmount > 0" class="flex justify-between text-emerald-400">
+                    <div v-if="promoDiscountAmount > 0" class="flex justify-between text-emerald-700 dark:text-emerald-400">
                         <span>Promo Discount ({{ appliedPromo.code }})</span>
                         <span class="font-mono">-{{ formatNaira(promoDiscountAmount) }}</span>
                     </div>
-                    <div class="flex justify-between text-base font-black pt-2 border-t border-white/10">
+                    <div class="flex justify-between text-base font-black pt-2 border-t border-slate-200 dark:border-white/10 text-slate-900 dark:text-white">
                         <span>Total</span>
                         <span class="font-mono text-primary">{{ formatNaira(grandTotal) }}</span>
                     </div>
@@ -987,15 +997,15 @@ const submitBooking = async () => {
             <!-- Prominent Booking Failed Banner (always visible above footer when payment/booking fails) -->
             <div
                 v-if="!bookingSuccess && bookingError"
-                class="px-5 py-3 bg-rose-950/90 border-t border-rose-500/40 text-rose-100 flex items-start justify-between gap-3 text-xs shrink-0"
+                class="px-5 py-3 bg-rose-50 dark:bg-rose-950/90 border-t border-rose-300 dark:border-rose-500/40 text-rose-900 dark:text-rose-100 flex items-start justify-between gap-3 text-xs shrink-0"
             >
                 <div class="flex items-start gap-2.5 min-w-0">
-                    <i class="fa-solid fa-circle-xmark text-rose-400 text-base mt-0.5 shrink-0"></i>
+                    <i class="fa-solid fa-circle-xmark text-rose-600 dark:text-rose-400 text-base mt-0.5 shrink-0"></i>
                     <div class="space-y-0.5">
-                        <div class="font-black uppercase tracking-wider text-[11px] text-rose-300">
+                        <div class="font-black uppercase tracking-wider text-[11px] text-rose-700 dark:text-rose-300">
                             Booking Failed &mdash; Reservation Not Placed
                         </div>
-                        <p class="text-[11px] leading-relaxed text-rose-100/90">
+                        <p class="text-[11px] leading-relaxed text-rose-800 dark:text-rose-100/90">
                             {{ bookingError }}
                         </p>
                     </div>
@@ -1003,7 +1013,7 @@ const submitBooking = async () => {
                 <button
                     type="button"
                     @click="bookingError = ''"
-                    class="text-rose-300 hover:text-white p-1 shrink-0 cursor-pointer"
+                    class="text-rose-600 hover:text-rose-900 dark:text-rose-300 dark:hover:text-white p-1 shrink-0 cursor-pointer"
                     title="Dismiss error"
                 >
                     <i class="fa-solid fa-xmark"></i>
@@ -1013,14 +1023,14 @@ const submitBooking = async () => {
             <!-- Always-Visible Sticky Summary Bar -->
             <div
                 v-if="!bookingSuccess"
-                class="px-4 py-3 sm:px-5 sm:py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-[#0b0a12] border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0"
+                class="px-4 py-3 sm:px-5 sm:py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-slate-50 dark:bg-[#0b0a12] border-t border-slate-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0"
             >
                 <div class="min-w-0">
-                    <div class="text-xs font-extrabold text-white truncate">
+                    <div class="text-xs font-extrabold text-slate-900 dark:text-white truncate">
                         {{ roomCount }} &times; {{ selectedRoomType?.name || 'Room' }} &middot; {{ nightsCount }} {{ nightsCount === 1 ? 'Night' : 'Nights' }}
                     </div>
-                    <div class="text-[11px] text-[#9893ad] truncate">
-                        {{ arrivalDate }} &rarr; {{ departureDate }} &middot; <span class="font-mono font-black text-white">{{ formatNaira(grandTotal) }}</span>
+                    <div class="text-[11px] text-slate-500 dark:text-[#9893ad] truncate">
+                        {{ arrivalDate }} &rarr; {{ departureDate }} &middot; <span class="font-mono font-black text-slate-900 dark:text-white">{{ formatNaira(grandTotal) }}</span>
                     </div>
                 </div>
 
@@ -1036,8 +1046,8 @@ const submitBooking = async () => {
                             : (availableCount === 0
                                 ? 'Sold Out'
                                 : (paymentOption === 'pay_at_hotel'
-                                    ? `Confirm Â· ${formatNaira(grandTotal)}`
-                                    : `Reserve & Pay Â· ${formatNaira(grandTotal)}`))
+                                    ? `Confirm · ${formatNaira(grandTotal)}`
+                                    : `Reserve & Pay · ${formatNaira(grandTotal)}`))
                     }}
                 </button>
             </div>
