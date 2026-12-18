@@ -148,8 +148,19 @@ const quickCheckIn = (reservation) => {
     }
 };
 
+const isOverdueDeparture = (reservation) => {
+    const dep = String(reservation?.departure_date || '').slice(0, 10);
+    return Boolean(reservation?.status === 'checked_in' && dep && dep < todayLocalDate());
+};
+
 // Quick Check-Out
 const quickCheckOut = (reservation) => {
+    if (isOverdueDeparture(reservation)) {
+        toast.warning(`Checkout was due on ${formatDate(reservation.departure_date)}. Open the reservation to Extend Stay & settle, or use Manager Override.`);
+        router.visit(route('frontdesk.reservations.show', reservation.id));
+        return;
+    }
+
     if (confirm(`Check out ${reservation.guest?.full_name} from Room ${reservation.room?.room_number}?`)) {
         router.post(route('frontdesk.reservations.checkout', reservation.id), {}, {
             preserveScroll: true,

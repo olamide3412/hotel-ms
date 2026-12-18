@@ -43,6 +43,18 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    isOverdueCheckout: {
+        type: Boolean,
+        default: false,
+    },
+    overdueDays: {
+        type: Number,
+        default: 0,
+    },
+    checkoutDueLabel: {
+        type: String,
+        default: '',
+    },
 });
 
 const toast = useToast();
@@ -165,13 +177,22 @@ const performCheckIn = () => {
     });
 };
 
-// Check Out Action (Modal with Unpaid Balance Guard & Manager/SuperAdmin Override)
+// Check Out Action (Modal with Overdue Checkout & Unpaid Balance Guards + Manager/SuperAdmin Override)
 const isCheckOutModalOpen = ref(false);
 const checkOutAllowUnpaid = ref(false);
+const checkOutAllowOverdue = ref(false);
 const checkOutOverrideReason = ref('');
 const checkingOut = ref(false);
 
 const hasUnpaidBalance = computed(() => Number(props.folioSummary?.balance || 0) > 0.01);
+const requiresCheckoutOverride = computed(() => props.isOverdueCheckout || hasUnpaidBalance.value);
+const isCheckoutOverrideSatisfied = computed(() => {
+    if (!requiresCheckoutOverride.value) return true;
+    if (!props.canOverrideUnpaidCheckout) return false;
+    if (props.isOverdueCheckout && !checkOutAllowOverdue.value) return false;
+    if (hasUnpaidBalance.value && !checkOutAllowUnpaid.value) return false;
+    return checkOutOverrideReason.value.trim().length > 0;
+});
 
 const todayLocalDate = () => {
     const now = new Date();
@@ -194,14 +215,25 @@ const nightsCount = computed(() => {
 
 const openCheckOutModal = () => {
     checkOutAllowUnpaid.value = false;
+    checkOutAllowOverdue.value = false;
     checkOutOverrideReason.value = '';
     isCheckOutModalOpen.value = true;
+};
+
+const openExtendStayToToday = () => {
+    isCheckOutModalOpen.value = false;
+    newDepartureDate.value = todayLocalDate();
+    if (!extendReason.value.trim()) {
+        extendReason.value = 'Overdue checkout extension';
+    }
+    isExtendModalOpen.value = true;
 };
 
 const performCheckOut = () => {
     checkingOut.value = true;
     router.post(route('frontdesk.reservations.checkout', props.reservation.id), {
         allow_unpaid: checkOutAllowUnpaid.value,
+        allow_overdue: checkOutAllowOverdue.value,
         override_reason: checkOutOverrideReason.value.trim() || null,
     }, {
         preserveScroll: true,
@@ -275,6 +307,13 @@ const getStatusBadge = (status) => {
                         >
                             {{ getStatusBadge(reservation.status).label }}
                         </span>
+                        <span
+                            v-if="isOverdueCheckout"
+                            class="px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border whitespace-nowrap bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-700"
+                        >
+                            <i class="fa-solid fa-clock mr-1"></i>
+                            Overdue {{ overdueDays }} {{ overdueDays === 1 ? 'Day' : 'Days' }}
+                        </span>
                     </div>
                 </div>
 
@@ -285,6 +324,34 @@ const getStatusBadge = (status) => {
                     <i class="fa-solid fa-arrow-left text-[11px]"></i>
                     <span>Back</span>
                 </Link>
+            </div>
+
+            <!-- Overdue Checkout Alert Banner -->
+            <div
+                v-if="isOverdueCheckout"
+                class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+            >
+                <div class="flex items-start gap-2.5 text-amber-900 dark:text-amber-200">
+                    <i class="fa-solid fa-clock text-amber-600 dark:text-amber-400 text-base mt-0.5 shrink-0"></i>
+                    <div class="space-y-0.5">
+                        <div class="font-black uppercase tracking-wider text-[11px]">
+                            Checkout Overdue ({{ overdueDays }} {{ overdueDays === 1 ? 'Day' : 'Days' }} Past Due)
+                        </div>
+                        <p class="text-[11px] leading-relaxed">
+                            Scheduled checkout was due on <strong>{{ checkoutDueLabel }}</strong>.
+                            Extend the stay to today and collect payment for the extra night(s) before checking out &mdash; only a <strong>Hotel Manager</strong> or <strong>Super Admin</strong> can override overdue checkout.
+                        </p>
+                    </div>
+                </div>
+                <button
+                    v-if="hasFeature('stay_modifications')"
+                    type="button"
+                    @click="openExtendStayToToday"
+                    class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-xs transition inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-center shrink-0 cursor-pointer"
+                >
+                    <i class="fa-solid fa-calendar-plus"></i>
+                    <span>Extend Stay to Today</span>
+                </button>
             </div>
 
             <!-- Row 2: Clean Spaced Action Toolbar -->
@@ -349,7 +416,7 @@ const getStatusBadge = (status) => {
 
                 <!-- Secondary: Early Checkout -->
                 <button
-                    v-if="hasFeature('stay_modifications') && reservation.status === 'checked_in'"
+                    v-if="hasFeature('stay_modifications') && reservation.status === 'checked_in' && !isOverdueCheckout"
                     @click="performEarlyCheckout"
                     class="px-4 py-2.5 bg-orange-50 hover:bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300 border border-orange-200/70 dark:border-orange-800/50 font-bold text-xs rounded-xl transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
@@ -687,7 +754,7 @@ const getStatusBadge = (status) => {
             </div>
         </div>
 
-        <!-- Check Out Modal (with Unpaid Balance Guard & Manager/SuperAdmin Override) -->
+        <!-- Check Out Modal (with Overdue Checkout & Unpaid Balance Guards + Manager/SuperAdmin Override) -->
         <div
             v-if="isCheckOutModalOpen"
             @click.self="isCheckOutModalOpen = false"
@@ -707,6 +774,35 @@ const getStatusBadge = (status) => {
                         Check out <strong>{{ reservation.guest?.full_name }}</strong> from
                         <strong>Room #{{ reservation.room?.room_number || 'N/A' }}</strong> and mark the room Dirty for housekeeping?
                     </p>
+
+                    <!-- Overdue Checkout Warning -->
+                    <div
+                        v-if="isOverdueCheckout"
+                        class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 space-y-3"
+                    >
+                        <div class="flex items-start gap-2.5 text-amber-900 dark:text-amber-200">
+                            <i class="fa-solid fa-clock text-amber-600 dark:text-amber-400 text-base mt-0.5 shrink-0"></i>
+                            <div class="space-y-1">
+                                <div class="font-black uppercase tracking-wider text-[11px]">
+                                    Overdue Checkout &mdash; {{ overdueDays }} {{ overdueDays === 1 ? 'Day' : 'Days' }} Past Due
+                                </div>
+                                <p class="text-[11px] leading-relaxed">
+                                    Checkout was due on <strong>{{ checkoutDueLabel }}</strong>.
+                                    Please <strong>Extend Stay</strong> to today and collect payment for the extra night(s), or ask a <strong>Hotel Manager / Super Admin</strong> to override checkout.
+                                </p>
+                            </div>
+                        </div>
+
+                        <button
+                            v-if="hasFeature('stay_modifications')"
+                            type="button"
+                            @click="openExtendStayToToday"
+                            class="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-700 text-white rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                            <i class="fa-solid fa-calendar-plus"></i>
+                            <span>Extend Stay to Today &amp; Bill Extra Night(s)</span>
+                        </button>
+                    </div>
 
                     <!-- Unpaid Balance Warning -->
                     <div
@@ -734,31 +830,44 @@ const getStatusBadge = (status) => {
                             <i class="fa-solid fa-file-invoice-dollar"></i>
                             <span>Open Folio &amp; Collect Payment</span>
                         </Link>
+                    </div>
 
-                        <!-- Manager / Super Admin Override -->
-                        <div v-if="canOverrideUnpaidCheckout" class="pt-2 border-t border-rose-200 dark:border-rose-800/70 space-y-2">
-                            <label class="flex items-center gap-2 font-bold text-rose-800 dark:text-rose-200 cursor-pointer select-none">
-                                <input v-model="checkOutAllowUnpaid" type="checkbox" class="rounded text-rose-600 focus:ring-rose-500" />
-                                <span>Manager / Super Admin Override: Allow unpaid checkout</span>
+                    <!-- Unified Manager / Super Admin Override Panel -->
+                    <div
+                        v-if="requiresCheckoutOverride"
+                        class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 space-y-2.5"
+                    >
+                        <template v-if="canOverrideUnpaidCheckout">
+                            <div class="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                Manager / Super Admin Override
+                            </div>
+                            <label v-if="isOverdueCheckout" class="flex items-center gap-2 font-bold text-amber-800 dark:text-amber-200 cursor-pointer select-none">
+                                <input v-model="checkOutAllowOverdue" type="checkbox" class="rounded text-amber-600 focus:ring-amber-500" />
+                                <span>Allow overdue checkout without extending stay</span>
                             </label>
-                            <div v-if="checkOutAllowUnpaid">
-                                <label class="block text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300 mb-1">
+                            <label v-if="hasUnpaidBalance" class="flex items-center gap-2 font-bold text-rose-800 dark:text-rose-200 cursor-pointer select-none">
+                                <input v-model="checkOutAllowUnpaid" type="checkbox" class="rounded text-rose-600 focus:ring-rose-500" />
+                                <span>Allow unpaid checkout (balance {{ formatNaira(folioSummary.balance) }})</span>
+                            </label>
+                            <div v-if="(isOverdueCheckout && checkOutAllowOverdue) || (hasUnpaidBalance && checkOutAllowUnpaid)">
+                                <label class="block text-[10px] font-bold uppercase text-gray-600 dark:text-gray-300 mb-1">
                                     Override Reason *
                                 </label>
                                 <input
                                     v-model="checkOutOverrideReason"
                                     type="text"
-                                    placeholder="e.g. Corporate credit account — invoice sent to company"
-                                    class="w-full px-3 py-2 bg-white dark:bg-gray-900 border border-rose-300 dark:border-rose-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                                    placeholder="e.g. Complimentary late checkout approved by Manager"
+                                    class="w-full px-3 py-2 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-xl text-xs text-gray-900 dark:text-white"
                                 />
                             </div>
-                        </div>
+                        </template>
                         <p v-else class="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-                            Only a <strong>Hotel Manager</strong> or <strong>Super Administrator</strong> can override an unpaid checkout.
+                            Only a <strong>Hotel Manager</strong> or <strong>Super Administrator</strong> can override
+                            {{ isOverdueCheckout && hasUnpaidBalance ? 'an overdue & unpaid checkout' : (isOverdueCheckout ? 'an overdue checkout' : 'an unpaid checkout') }}.
                         </p>
                     </div>
 
-                    <!-- Settled Folio Confirmation -->
+                    <!-- Settled & On-Time Confirmation -->
                     <div
                         v-else
                         class="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 flex items-center gap-2.5"
@@ -782,10 +891,10 @@ const getStatusBadge = (status) => {
                     <button
                         type="button"
                         @click="performCheckOut"
-                        :disabled="checkingOut || (hasUnpaidBalance && (!canOverrideUnpaidCheckout || !checkOutAllowUnpaid || !checkOutOverrideReason.trim()))"
+                        :disabled="checkingOut || !isCheckoutOverrideSatisfied"
                         class="px-5 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl shadow transition cursor-pointer"
                     >
-                        {{ checkingOut ? 'Checking Out...' : (hasUnpaidBalance ? 'Override & Check Out' : 'Confirm Check-Out') }}
+                        {{ checkingOut ? 'Checking Out...' : (requiresCheckoutOverride ? 'Override & Check Out' : 'Confirm Check-Out') }}
                     </button>
                 </div>
             </div>

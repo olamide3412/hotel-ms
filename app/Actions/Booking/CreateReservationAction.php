@@ -171,21 +171,42 @@ class CreateReservationAction
                 'posted_by' => auth()->id(),
             ], applyTaxes: true);
 
-            // Record initial deposit payment if provided
-            $depositPaid = $data['deposit_paid'] ?? null;
-            if ($depositPaid === null && isset($data['deposit_paid_kobo'])) {
-                $depositPaid = bcdiv((string) $data['deposit_paid_kobo'], '100', 2);
-            }
-            if ($depositPaid !== null && (float)$depositPaid > 0) {
-                $recordPaymentAction = new \App\Actions\Billing\RecordPaymentAction();
-                $recordPaymentAction->execute($folio, [
-                    'method' => $data['payment_method'] ?? \App\Enums\PaymentMethodEnum::Cash->value,
-                    'amount' => number_format((float) $depositPaid, 2, '.', ''),
-                    'reference' => $data['payment_reference'] ?? null,
-                    'bank_name' => $data['bank_name'] ?? null,
-                    'notes' => 'Initial deposit on booking',
-                    'received_by' => auth()->id(),
-                ]);
+            // Record initial deposit payment(s) — supports split payments across Cash / POS / Bank Transfer
+            $recordPaymentAction = new \App\Actions\Billing\RecordPaymentAction();
+            $splitPayments = is_array($data['payments'] ?? null)
+                ? array_values(array_filter($data['payments'], fn ($p) => (float) ($p['amount'] ?? 0) > 0))
+                : [];
+
+            if (! empty($splitPayments)) {
+                $isSplit = count($splitPayments) > 1;
+                foreach ($splitPayments as $idx => $entry) {
+                    $recordPaymentAction->execute($folio, [
+                        'method' => $entry['method'] ?: \App\Enums\PaymentMethodEnum::Cash->value,
+                        'amount' => number_format((float) $entry['amount'], 2, '.', ''),
+                        'reference' => $entry['reference'] ?? null,
+                        'bank_name' => $entry['bank_name'] ?? null,
+                        'notes' => $isSplit
+                            ? 'Initial deposit on booking (split ' . ($idx + 1) . ' of ' . count($splitPayments) . ')'
+                            : 'Initial deposit on booking',
+                        'received_by' => auth()->id(),
+                        'skip_duplicate_check' => $isSplit,
+                    ]);
+                }
+            } else {
+                $depositPaid = $data['deposit_paid'] ?? null;
+                if ($depositPaid === null && isset($data['deposit_paid_kobo'])) {
+                    $depositPaid = bcdiv((string) $data['deposit_paid_kobo'], '100', 2);
+                }
+                if ($depositPaid !== null && (float) $depositPaid > 0) {
+                    $recordPaymentAction->execute($folio, [
+                        'method' => $data['payment_method'] ?? \App\Enums\PaymentMethodEnum::Cash->value,
+                        'amount' => number_format((float) $depositPaid, 2, '.', ''),
+                        'reference' => $data['payment_reference'] ?? null,
+                        'bank_name' => $data['bank_name'] ?? null,
+                        'notes' => 'Initial deposit on booking',
+                        'received_by' => auth()->id(),
+                    ]);
+                }
             }
 
             if (function_exists('log_new')) {

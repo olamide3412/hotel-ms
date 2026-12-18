@@ -403,3 +403,208 @@ test('blocks checking in a reservation before its scheduled arrival date', funct
     expect($futureRes->fresh()->status)->toBe(ReservationStatusEnum::Confirmed);
     expect($room->fresh()->status)->toBe(RoomStatusEnum::Available);
 });
+
+test('blocks front desk from checking out overdue reservations unless extended and paid or overridden by manager', function () {
+    $hotel = Hotel::first();
+    $hotel->update(['check_out_time' => '12:00']);
+    $roomType = RoomType::first();
+
+    $frontDesk = User::factory()->create([
+        'role' => 'front desk',
+        'current_hotel_id' => $hotel->id,
+    ]);
+    $manager = User::factory()->create([
+        'role' => 'hotel manager',
+        'current_hotel_id' => $hotel->id,
+    ]);
+
+    $room1 = Room::create([
+        'hotel_id' => $hotel->id,
+        'room_type_id' => $roomType->id,
+        'room_number' => '801',
+        'floor' => '8',
+        'status' => RoomStatusEnum::Occupied->value,
+    ]);
+    $room2 = Room::create([
+        'hotel_id' => $hotel->id,
+        'room_type_id' => $roomType->id,
+        'room_number' => '802',
+        'floor' => '8',
+        'status' => RoomStatusEnum::Occupied->value,
+    ]);
+
+    $guest = Guest::create([
+        'hotel_id' => $hotel->id,
+        'first_name' => 'Overdue',
+        'last_name' => 'Guest',
+        'phone' => '+2348077788899',
+    ]);
+
+    $yesterday = Carbon::today('Africa/Lagos')->subDay();
+    $twoDaysAgo = Carbon::today('Africa/Lagos')->subDays(2);
+
+    // Reservation 1: Due yesterday (1 day overdue), already settled for original stay
+    $res1 = Reservation::create([
+        'hotel_id' => $hotel->id,
+        'guest_id' => $guest->id,
+        'room_type_id' => $roomType->id,
+        'room_id' => $room1->id,
+        'reservation_number' => 'RES-OVERDUE-801',
+        'status' => ReservationStatusEnum::CheckedIn->value,
+        'arrival_date' => $twoDaysAgo->toDateString(),
+        'departure_date' => $yesterday->toDateString(),
+        'rate_applied' => 40000,
+    ]);
+
+    $folio1 = \App\Models\Folio::create([
+        'hotel_id' => $hotel->id,
+        'reservation_id' => $res1->id,
+        'guest_id' => $guest->id,
+        'folio_number' => 'FOL-OVERDUE-801',
+        'status' => \App\Enums\FolioStatusEnum::Open->value,
+        'opened_at' => $twoDaysAgo,
+    ]);
+
+    // 1. Front Desk is blocked from checking out overdue stay (even if they try passing allow_overdue)
+    $this->actingAs($frontDesk)
+        ->post(route('frontdesk.reservations.checkout', $res1->id), [
+            'allow_overdue' => true,
+            'override_reason' => 'Trying to bypass',
+        ])
+        ->assertSessionHasErrors('checkout');
+
+    expect($res1->fresh()->status)->toBe(ReservationStatusEnum::CheckedIn);
+
+    // 2. Front Desk extends stay to today and pays the extra night -> checkout succeeds cleanly
+    $todayStr = Carbon::today('Africa/Lagos')->toDateString();
+    $this->actingAs($frontDesk)
+        ->post(route('frontdesk.reservations.extend', $res1->id), [
+            'new_departure_date' => $todayStr,
+            'reason' => 'Stayed 1 extra night',
+        ])
+        ->assertRedirect();
+
+    $newBalance = (float) $folio1->fresh()->balance();
+    expect($newBalance)->toBeGreaterThan(0);
+
+    \App\Models\Payment::create([
+        'hotel_id' => $hotel->id,
+        'folio_id' => $folio1->id,
+        'payment_number' => 'PMT-OVERDUE-801',
+        'method' => \App\Enums\PaymentMethodEnum::Cash->value,
+        'amount' => $newBalance,
+        'received_by' => $frontDesk->id,
+        'received_at' => Carbon::now(),
+    ]);
+
+    $this->actingAs($frontDesk)
+        ->post(route('frontdesk.reservations.checkout', $res1->id))
+        ->assertRedirect();
+
+    expect($res1->fresh()->status)->toBe(ReservationStatusEnum::CheckedOut);
+    expect($folio1->fresh()->status)->toBe(\App\Enums\FolioStatusEnum::Closed);
+
+    // 3. Manager can override an overdue checkout with a mandatory reason
+    $res2 = Reservation::create([
+        'hotel_id' => $hotel->id,
+        'guest_id' => $guest->id,
+        'room_type_id' => $roomType->id,
+        'room_id' => $room2->id,
+        'reservation_number' => 'RES-OVERDUE-802',
+        'status' => ReservationStatusEnum::CheckedIn->value,
+        'arrival_date' => $twoDaysAgo->toDateString(),
+        'departure_date' => $yesterday->toDateString(),
+        'rate_applied' => 40000,
+    ]);
+
+    \App\Models\Folio::create([
+        'hotel_id' => $hotel->id,
+        'reservation_id' => $res2->id,
+        'guest_id' => $guest->id,
+        'folio_number' => 'FOL-OVERDUE-802',
+        'status' => \App\Enums\FolioStatusEnum::Open->value,
+        'opened_at' => $twoDaysAgo,
+    ]);
+
+    // Missing reason -> blocked
+    $this->actingAs($manager)
+        ->post(route('frontdesk.reservations.checkout', $res2->id), [
+            'allow_overdue' => true,
+        ])
+        ->assertSessionHasErrors('override_reason');
+
+    // With reason -> succeeds and logs override
+    $this->actingAs($manager)
+        ->post(route('frontdesk.reservations.checkout', $res2->id), [
+            'allow_overdue' => true,
+            'override_reason' => 'VIP complimentary late departure',
+        ])
+        ->assertRedirect();
+
+    expect($res2->fresh()->status)->toBe(ReservationStatusEnum::CheckedOut);
+    expect($res2->statusHistory()->latest('id')->first()->note)->toContain('MANAGER OVERRIDE');
+});
+
+test('supports split deposit payments across cash, bank transfer, and POS card during front desk reservation', function () {
+    $hotel = Hotel::first();
+    $hotel->setFeature(\App\Enums\HotelFeatureEnum::RequireFrontDeskDeposit, true);
+    $roomType = RoomType::first();
+    $roomType->update(['base_rate' => 45000]);
+
+    $receptionist = User::factory()->create([
+        'role' => 'front desk',
+        'current_hotel_id' => $hotel->id,
+        'name' => 'Split Desk Staff',
+    ]);
+
+    $today = Carbon::today('Africa/Lagos')->toDateString();
+    $tomorrow = Carbon::tomorrow('Africa/Lagos')->toDateString();
+
+    // 1. Short split total (₦15k + ₦15k = ₦30k < ₦45k) -> blocked
+    $this->actingAs($receptionist)
+        ->post(route('frontdesk.reservations.store'), [
+            'guest_first_name' => 'Chidi',
+            'guest_last_name' => 'Okafor',
+            'guest_phone' => '+2348091112222',
+            'room_type_id' => $roomType->id,
+            'arrival_date' => $today,
+            'departure_date' => $tomorrow,
+            'rate_applied' => 45000,
+            'payments' => [
+                ['method' => 'cash', 'amount' => 15000],
+                ['method' => 'bank_transfer', 'amount' => 15000],
+            ],
+        ])
+        ->assertSessionHasErrors('deposit_paid');
+
+    // 2. Full 3-way split (including equal ₦20k Cash + ₦20k Transfer + ₦5k POS = ₦45k) -> succeeds with 3 distinct payments
+    $this->actingAs($receptionist)
+        ->post(route('frontdesk.reservations.store'), [
+            'guest_first_name' => 'Chidi',
+            'guest_last_name' => 'Okafor',
+            'guest_phone' => '+2348091112222',
+            'room_type_id' => $roomType->id,
+            'arrival_date' => $today,
+            'departure_date' => $tomorrow,
+            'rate_applied' => 45000,
+            'payments' => [
+                ['method' => 'cash', 'amount' => 20000],
+                ['method' => 'bank_transfer', 'amount' => 20000, 'bank_name' => 'GTBank', 'reference' => 'GTB-SPLIT-1'],
+                ['method' => 'card_terminal', 'amount' => 5000, 'reference' => 'POS-SPLIT-2'],
+            ],
+        ])
+        ->assertRedirect();
+
+    $reservation = Reservation::whereHas('guest', fn ($q) => $q->where('phone', '+2348091112222'))->latest('id')->first();
+    expect($reservation)->not->toBeNull();
+    expect((float) $reservation->deposit_required)->toBe(45000.0);
+
+    $payments = $reservation->folio->payments()->orderBy('id')->get();
+    expect($payments)->toHaveCount(3);
+    expect($payments->pluck('method')->map->value->all())->toBe(['cash', 'bank_transfer', 'card_terminal']);
+    expect($payments->pluck('amount')->map(fn ($a) => (float) $a)->all())->toBe([20000.0, 20000.0, 5000.0]);
+    expect($payments[1]->bank_name)->toBe('GTBank');
+    expect($payments[1]->reference)->toBe('GTB-SPLIT-1');
+    expect($payments[2]->reference)->toBe('POS-SPLIT-2');
+    expect($payments->every(fn ($p) => (int) $p->received_by === (int) $receptionist->id))->toBeTrue();
+});

@@ -12,6 +12,7 @@ use App\Models\Reservation;
 use App\Models\ReservationStatusHistory;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CheckOutGuestAction
@@ -22,11 +23,12 @@ class CheckOutGuestAction
             throw ValidationException::withMessages(['status' => 'Only checked-in reservations can be checked out.']);
         }
 
-        $reservation->loadMissing(['folio', 'room', 'guest']);
+        $reservation->loadMissing(['folio', 'room', 'guest', 'hotel']);
         $folio = $reservation->folio;
         $balance = $folio ? round((float) $folio->balance(), 2) : 0.0;
 
         $allowUnpaid = (bool) ($options['allow_unpaid'] ?? false);
+        $allowOverdue = (bool) ($options['allow_overdue'] ?? false);
         $overrideReason = trim((string) ($options['override_reason'] ?? ''));
 
         $user = auth()->user();
@@ -35,7 +37,40 @@ class CheckOutGuestAction
             || strtolower((string) $user->role) === 'hotel manager'
         );
 
-        $unpaidOverrideNote = '';
+        // Overdue checkout guard: block next-day (or later) checkout unless Manager/SuperAdmin overrides
+        $todayLagos = Carbon::today('Africa/Lagos');
+        $departureDay = Carbon::parse($reservation->departure_date)->startOfDay();
+        $isOverdue = $todayLagos->gt($departureDay);
+        $overdueDays = $isOverdue ? (int) $departureDay->diffInDays($todayLagos) : 0;
+
+        $checkOutTimeRaw = substr((string) ($reservation->hotel?->check_out_time ?: '12:00'), 0, 5);
+        try {
+            $checkOutTimeLabel = Carbon::createFromFormat('H:i', $checkOutTimeRaw)->format('g:i A');
+        } catch (\Throwable) {
+            $checkOutTimeLabel = '12:00 PM';
+        }
+        $dueLabel = $departureDay->format('M j, Y') . " at {$checkOutTimeLabel}";
+
+        $overrideNotes = [];
+
+        if ($isOverdue) {
+            if (! $allowOverdue || ! $isManagerOrSuperAdmin) {
+                $daysText = $overdueDays . ' ' . Str::plural('day', $overdueDays);
+                $msg = $isManagerOrSuperAdmin
+                    ? "Checkout was due on {$dueLabel} ({$daysText} overdue). Extend the stay and collect payment, or confirm Manager Override with a reason."
+                    : "Checkout was due on {$dueLabel} ({$daysText} overdue). Please extend the stay to today and collect payment for the extra night(s), or ask a Hotel Manager / Super Admin to override checkout.";
+
+                throw ValidationException::withMessages(['checkout' => $msg]);
+            }
+
+            if ($overrideReason === '') {
+                throw ValidationException::withMessages([
+                    'override_reason' => 'A reason is required when overriding an overdue checkout.',
+                ]);
+            }
+
+            $overrideNotes[] = "[MANAGER OVERRIDE — Overdue checkout (was due {$dueLabel}): {$overrideReason}]";
+        }
 
         if ($balance > 0.01) {
             if (! $allowUnpaid || ! $isManagerOrSuperAdmin) {
@@ -53,8 +88,10 @@ class CheckOutGuestAction
                 ]);
             }
 
-            $unpaidOverrideNote = ' [MANAGER OVERRIDE — Unpaid balance ₦' . number_format($balance, 2) . ": {$overrideReason}]";
+            $overrideNotes[] = '[MANAGER OVERRIDE — Unpaid balance ₦' . number_format($balance, 2) . ": {$overrideReason}]";
         }
+
+        $unpaidOverrideNote = $overrideNotes ? ' ' . implode(' ', $overrideNotes) : '';
 
         return DB::transaction(function () use ($reservation, $folio, $balance, $unpaidOverrideNote) {
             $fromStatus = $reservation->status->value;

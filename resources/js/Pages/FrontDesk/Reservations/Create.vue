@@ -69,7 +69,9 @@ const form = useForm({
     deposit_required: 0,
     deposit_paid: 0,
     payment_method: 'cash',
+    bank_name: '',
     payment_reference: '',
+    payments: [],
     source: 'walk_in',
     special_requests: '',
     check_in_now: false,
@@ -164,9 +166,73 @@ const totalEstimatedCost = computed(() => {
     return (Number(form.rate_applied) || 0) * nightsCount.value;
 });
 
-const isDepositShort = computed(() => {
-    return props.requireDeposit && (Number(form.deposit_paid || 0) + 0.001 < totalEstimatedCost.value);
+// Split Payment Mode (supports 2 or all 3 methods dynamically like Skynet POS)
+const splitMode = ref(false);
+const splitRows = ref([]);
+
+const nextUnusedMethod = () => {
+    const used = new Set(splitRows.value.map((r) => r.method));
+    const available = props.paymentMethods.map((m) => m.value);
+    return available.find((m) => !used.has(m)) || available[0] || 'cash';
+};
+
+const totalCollected = computed(() => {
+    if (!splitMode.value) {
+        return Number(form.deposit_paid || 0);
+    }
+    return splitRows.value.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
 });
+
+const remainingToCollect = computed(() => {
+    return Math.max(0, Number((totalEstimatedCost.value - totalCollected.value).toFixed(2)));
+});
+
+const isDepositShort = computed(() => {
+    return props.requireDeposit && (totalCollected.value + 0.001 < totalEstimatedCost.value);
+});
+
+const enableSplitMode = () => {
+    const firstAmt = Number(form.deposit_paid || 0);
+    splitRows.value = [
+        {
+            method: form.payment_method || 'cash',
+            amount: firstAmt,
+            bank_name: form.bank_name || '',
+            reference: form.payment_reference || '',
+        },
+    ];
+    const rem = Math.max(0, Number((totalEstimatedCost.value - firstAmt).toFixed(2)));
+    splitRows.value.push({
+        method: nextUnusedMethod(),
+        amount: rem,
+        bank_name: '',
+        reference: '',
+    });
+    splitMode.value = true;
+};
+
+const addSplitRow = () => {
+    if (splitRows.value.length >= 5) return;
+    splitRows.value.push({
+        method: nextUnusedMethod(),
+        amount: remainingToCollect.value,
+        bank_name: '',
+        reference: '',
+    });
+};
+
+const removeSplitRow = (index) => {
+    splitRows.value.splice(index, 1);
+    if (splitRows.value.length <= 1) {
+        const last = splitRows.value[0];
+        form.payment_method = last?.method || 'cash';
+        form.deposit_paid = Number(last?.amount || 0);
+        form.bank_name = last?.bank_name || '';
+        form.payment_reference = last?.reference || '';
+        splitRows.value = [];
+        splitMode.value = false;
+    }
+};
 
 const isFutureArrival = computed(() => {
     if (!form.arrival_date) return false;
@@ -174,12 +240,17 @@ const isFutureArrival = computed(() => {
 });
 
 const fillFullStayDeposit = () => {
+    if (splitMode.value && splitRows.value.length > 0) {
+        const lastIdx = splitRows.value.length - 1;
+        splitRows.value[lastIdx].amount = Number(((Number(splitRows.value[lastIdx].amount) || 0) + remainingToCollect.value).toFixed(2));
+        return;
+    }
     form.deposit_paid = Number(totalEstimatedCost.value.toFixed(2));
 };
 
 // Auto-fill Deposit Paid with the calculated stay cost whenever Require Deposit is enabled
 watch(totalEstimatedCost, (newTotal) => {
-    if (props.requireDeposit) {
+    if (props.requireDeposit && !splitMode.value) {
         form.deposit_paid = Number((Number(newTotal) || 0).toFixed(2));
     }
 }, { immediate: true });
@@ -190,7 +261,23 @@ const submitReservation = (checkInNow = false) => {
         toast.error(`Deposit of at least ${formatNaira(totalEstimatedCost.value)} is required before saving.`);
         return;
     }
-    form.deposit_required = Number(form.deposit_paid || 0);
+    const collected = Number(totalCollected.value.toFixed(2));
+    form.deposit_paid = collected;
+    form.deposit_required = collected;
+    if (!splitMode.value) {
+        if (form.payment_method !== 'bank_transfer') form.bank_name = '';
+        if (form.payment_method === 'cash') form.payment_reference = '';
+    }
+    form.payments = splitMode.value
+        ? splitRows.value
+            .filter((r) => Number(r.amount) > 0)
+            .map((r) => ({
+                method: r.method,
+                amount: Number(Number(r.amount).toFixed(2)),
+                bank_name: r.method === 'bank_transfer' ? (r.bank_name?.trim() || null) : null,
+                reference: r.reference?.trim() || null,
+            }))
+        : [];
     form.check_in_now = checkInNow === true && Boolean(form.room_id);
     form.post(route('frontdesk.reservations.store'));
 };
@@ -559,19 +646,29 @@ const submitReservation = (checkInNow = false) => {
                             </div>
                         </div>
 
-                        <!-- Deposit Collected Field -->
+                        <!-- Deposit Collected Field (Single or Split Payment) -->
                         <div class="pt-4 border-t border-gray-100 dark:border-gray-700 space-y-3">
-                            <div class="flex items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
                                 <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
                                     Deposit Paid (₦) <span v-if="requireDeposit" class="text-rose-500">*</span>
                                 </label>
-                                <button
-                                    type="button"
-                                    @click="fillFullStayDeposit"
-                                    class="text-[11px] font-extrabold text-primary hover:underline cursor-pointer"
-                                >
-                                    Fill Full Stay ({{ formatNaira(totalEstimatedCost) }})
-                                </button>
+                                <div class="flex items-center gap-2.5">
+                                    <button
+                                        v-if="!splitMode"
+                                        type="button"
+                                        @click="enableSplitMode"
+                                        class="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                    >
+                                        + Split Payment
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="fillFullStayDeposit"
+                                        class="text-[11px] font-extrabold text-primary hover:underline cursor-pointer"
+                                    >
+                                        {{ splitMode ? 'Fill Balance' : `Fill Full (${formatNaira(totalEstimatedCost)})` }}
+                                    </button>
+                                </div>
                             </div>
 
                             <div
@@ -582,56 +679,140 @@ const submitReservation = (checkInNow = false) => {
                                 Property policy requires at least <strong>{{ formatNaira(totalEstimatedCost) }}</strong> deposit before saving.
                             </div>
 
-                            <input
-                                v-model.number="form.deposit_paid"
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                :required="requireDeposit"
-                                placeholder="0"
-                                class="w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-700 border rounded-xl text-xs font-bold text-gray-900 dark:text-white"
-                                :class="isDepositShort || form.errors.deposit_paid ? 'border-rose-400 dark:border-rose-500' : 'border-gray-200 dark:border-gray-600'"
-                            />
+                            <!-- Single Payment Mode -->
+                            <template v-if="!splitMode">
+                                <input
+                                    v-model.number="form.deposit_paid"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    :required="requireDeposit"
+                                    placeholder="0"
+                                    class="w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-700 border rounded-xl text-xs font-bold text-gray-900 dark:text-white"
+                                    :class="isDepositShort || form.errors.deposit_paid ? 'border-rose-400 dark:border-rose-500' : 'border-gray-200 dark:border-gray-600'"
+                                />
+
+                                <!-- Payment Method & Reference when deposit is collected or required -->
+                                <div v-if="requireDeposit || Number(form.deposit_paid) > 0" class="grid grid-cols-1 gap-2.5 pt-1">
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                            Payment Method *
+                                        </label>
+                                        <select
+                                            v-model="form.payment_method"
+                                            class="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-xs font-bold text-gray-900 dark:text-white"
+                                        >
+                                            <option v-for="pm in paymentMethods" :key="pm.value" :value="pm.value">
+                                                {{ pm.label }}
+                                            </option>
+                                        </select>
+                                        <p v-if="form.errors.payment_method" class="text-[11px] font-semibold text-rose-500 mt-1">
+                                            {{ form.errors.payment_method }}
+                                        </p>
+                                    </div>
+                                    <div v-if="form.payment_method === 'bank_transfer'">
+                                        <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                            Bank Name (Optional)
+                                        </label>
+                                        <input
+                                            v-model="form.bank_name"
+                                            type="text"
+                                            placeholder="e.g. GTBank, Access, Zenith"
+                                            class="w-full px-3.5 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-xs text-gray-900 dark:text-white"
+                                        />
+                                    </div>
+                                    <div v-if="form.payment_method !== 'cash'">
+                                        <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+                                            {{ form.payment_method === 'card_terminal' ? 'POS Slip STAN / RRN (Optional)' : 'Transfer Reference (Optional)' }}
+                                        </label>
+                                        <input
+                                            v-model="form.payment_reference"
+                                            type="text"
+                                            placeholder="e.g. POS-12345 or Bank Ref"
+                                            class="w-full px-3.5 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-xs text-gray-900 dark:text-white"
+                                        />
+                                    </div>
+                                </div>
+                            </template>
+
+                            <!-- Split Payment Mode (2–5 rows across Cash / POS / Bank Transfer) -->
+                            <div v-else class="space-y-2.5">
+                                <div
+                                    v-for="(row, idx) in splitRows"
+                                    :key="idx"
+                                    class="p-3 rounded-2xl bg-gray-50 dark:bg-gray-700/60 border border-gray-200 dark:border-gray-600 space-y-2"
+                                >
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-300">
+                                            Payment #{{ idx + 1 }}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            @click="removeSplitRow(idx)"
+                                            class="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                                        >
+                                            Remove
+                                        </button>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <select
+                                            v-model="row.method"
+                                            class="px-2.5 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl text-[11px] font-bold text-gray-900 dark:text-white"
+                                        >
+                                            <option v-for="pm in paymentMethods" :key="pm.value" :value="pm.value">
+                                                {{ pm.label }}
+                                            </option>
+                                        </select>
+                                        <input
+                                            v-model.number="row.amount"
+                                            type="number"
+                                            step="0.01"
+                                            min="0"
+                                            placeholder="Amount (₦)"
+                                            class="px-2.5 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl text-[11px] font-mono font-bold text-gray-900 dark:text-white"
+                                        />
+                                    </div>
+                                    <input
+                                        v-if="row.method === 'bank_transfer'"
+                                        v-model="row.bank_name"
+                                        type="text"
+                                        placeholder="Bank Name (e.g. GTBank)"
+                                        class="w-full px-2.5 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg text-[11px] text-gray-900 dark:text-white"
+                                    />
+                                    <input
+                                        v-if="row.method !== 'cash'"
+                                        v-model="row.reference"
+                                        type="text"
+                                        :placeholder="row.method === 'card_terminal' ? 'POS Slip STAN / RRN (Optional)' : 'Transfer Reference (Optional)'"
+                                        class="w-full px-2.5 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg text-[11px] text-gray-900 dark:text-white"
+                                    />
+                                </div>
+
+                                <div class="flex items-center justify-between pt-1">
+                                    <button
+                                        v-if="splitRows.length < 5"
+                                        type="button"
+                                        @click="addSplitRow"
+                                        class="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                    >
+                                        + Add Another Method
+                                    </button>
+                                    <span v-else></span>
+                                    <span class="text-xs font-black text-gray-900 dark:text-white">
+                                        Total: <span class="font-mono text-emerald-600 dark:text-emerald-400">{{ formatNaira(totalCollected) }}</span>
+                                    </span>
+                                </div>
+                            </div>
+
                             <p v-if="form.errors.deposit_paid" class="text-[11px] font-semibold text-rose-500">
                                 {{ form.errors.deposit_paid }}
                             </p>
                             <p v-else-if="isDepositShort" class="text-[11px] font-semibold text-rose-500">
-                                Collect {{ formatNaira(Math.max(0, totalEstimatedCost - Number(form.deposit_paid || 0))) }} more to meet the calculated stay cost.
+                                Collect {{ formatNaira(remainingToCollect) }} more to meet the calculated stay cost.
                             </p>
                             <span v-else class="text-[10px] text-gray-400 block">
-                                Any amount entered here is automatically posted as a payment on the guest folio.
+                                {{ splitMode ? 'Each split row is posted as its own payment record on the guest folio.' : 'Any amount entered here is automatically posted as a payment on the guest folio.' }}
                             </span>
-
-                            <!-- Payment Method & Reference when deposit is collected or required -->
-                            <div v-if="requireDeposit || Number(form.deposit_paid) > 0" class="grid grid-cols-1 gap-2.5 pt-1">
-                                <div>
-                                    <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                        Payment Method *
-                                    </label>
-                                    <select
-                                        v-model="form.payment_method"
-                                        class="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-xs font-bold text-gray-900 dark:text-white"
-                                    >
-                                        <option v-for="pm in paymentMethods" :key="pm.value" :value="pm.value">
-                                            {{ pm.label }}
-                                        </option>
-                                    </select>
-                                    <p v-if="form.errors.payment_method" class="text-[11px] font-semibold text-rose-500 mt-1">
-                                        {{ form.errors.payment_method }}
-                                    </p>
-                                </div>
-                                <div>
-                                    <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
-                                        POS / Transfer Reference (Optional)
-                                    </label>
-                                    <input
-                                        v-model="form.payment_reference"
-                                        type="text"
-                                        placeholder="e.g. POS-12345 or Bank Ref"
-                                        class="w-full px-3.5 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-xs text-gray-900 dark:text-white"
-                                    />
-                                </div>
-                            </div>
                         </div>
 
                         <!-- Actions -->

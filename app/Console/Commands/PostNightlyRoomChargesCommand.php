@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Actions\Billing\PostFolioChargeAction;
 use App\Enums\FolioItemSourceEnum;
+use App\Enums\FolioStatusEnum;
 use App\Enums\HotelFeatureEnum;
 use App\Enums\ReservationStatusEnum;
 use App\Models\FolioItem;
@@ -15,13 +16,15 @@ use Illuminate\Console\Command;
 class PostNightlyRoomChargesCommand extends Command
 {
     protected $signature = 'hotel:post-nightly-charges {--date= : Business date (YYYY-MM-DD)}';
-    protected $description = 'Post nightly room charges to open folios for checked-in guests on properties with nightly_auto_posting enabled.';
+    protected $description = 'Post nightly room charges to open folios for checked-in guests on properties with nightly_auto_posting enabled (skipping nights already billed upfront).';
 
     public function handle(PostFolioChargeAction $postCharge): int
     {
         $date = $this->option('date') ?: Carbon::today('Africa/Lagos')->toDateString();
+        $businessDay = Carbon::parse($date)->startOfDay();
         $dateTag = "[Nightly {$date}]";
         $posted = 0;
+        $skippedAlreadyBilled = 0;
 
         $hotels = Hotel::where('is_active', true)->get();
 
@@ -39,7 +42,7 @@ class PostNightlyRoomChargesCommand extends Command
                 ->get();
 
             foreach ($reservations as $reservation) {
-                if (! $reservation->folio) {
+                if (! $reservation->folio || $reservation->folio->status === FolioStatusEnum::Closed) {
                     continue;
                 }
 
@@ -51,6 +54,22 @@ class PostNightlyRoomChargesCommand extends Command
                     ->exists();
 
                 if ($alreadyPosted) {
+                    continue;
+                }
+
+                // Prevent double-charging when the stay (or tonight's night) was already billed upfront
+                // at booking/extension (including guests who paid ahead of time).
+                $arrivalDay = Carbon::parse($reservation->arrival_date)->startOfDay();
+                $currentNightNumber = max(1, (int) $arrivalDay->diffInDays($businessDay) + 1);
+
+                $billedRoomNights = (int) FolioItem::where('folio_id', $reservation->folio->id)
+                    ->where('source_type', FolioItemSourceEnum::RoomCharge->value)
+                    ->where('is_void', false)
+                    ->where('amount', '>', 0)
+                    ->sum('quantity');
+
+                if ($billedRoomNights >= $currentNightNumber) {
+                    $skippedAlreadyBilled++;
                     continue;
                 }
 
@@ -67,7 +86,7 @@ class PostNightlyRoomChargesCommand extends Command
             }
         }
 
-        $this->info("Nightly room charge posting complete for {$date}: {$posted} charge(s) posted.");
+        $this->info("Nightly room charge posting complete for {$date}: {$posted} charge(s) posted, {$skippedAlreadyBilled} already-billed stay(s) skipped.");
 
         return self::SUCCESS;
     }

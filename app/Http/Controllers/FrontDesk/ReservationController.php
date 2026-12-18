@@ -187,6 +187,12 @@ class ReservationController extends Controller
             'deposit_paid' => ['nullable', 'numeric', 'min:0'],
             'payment_method' => ['nullable', 'string', 'in:cash,card_terminal,bank_transfer'],
             'payment_reference' => ['nullable', 'string', 'max:100'],
+            'bank_name' => ['nullable', 'string', 'max:100'],
+            'payments' => ['nullable', 'array', 'max:5'],
+            'payments.*.method' => ['required_with:payments', 'string', 'in:cash,card_terminal,bank_transfer'],
+            'payments.*.amount' => ['required_with:payments', 'numeric', 'min:0'],
+            'payments.*.reference' => ['nullable', 'string', 'max:100'],
+            'payments.*.bank_name' => ['nullable', 'string', 'max:100'],
             'source' => ['nullable', 'string', 'in:walk_in,phone,agent'],
             'special_requests' => ['nullable', 'string'],
             'check_in_now' => ['nullable', 'boolean'],
@@ -195,8 +201,27 @@ class ReservationController extends Controller
         $hotel = auth()->user()?->currentHotel ?: Hotel::first();
         $requireDeposit = (bool) ($hotel?->hasFeature(HotelFeatureEnum::RequireFrontDeskDeposit) ?? false);
 
-        // Normalize deposit paid (supports either deposit_paid or legacy deposit_required field)
-        $depositPaid = (float) ($validated['deposit_paid'] ?? $validated['deposit_required'] ?? 0);
+        // Normalize payment(s): supports split payments array OR legacy single-payment fields
+        $rawPayments = is_array($validated['payments'] ?? null) ? $validated['payments'] : [];
+        $normalizedPayments = array_values(array_filter(
+            array_map(function ($p) {
+                return [
+                    'method' => $p['method'] ?? PaymentMethodEnum::Cash->value,
+                    'amount' => round((float) ($p['amount'] ?? 0), 2),
+                    'reference' => isset($p['reference']) ? trim((string) $p['reference']) ?: null : null,
+                    'bank_name' => isset($p['bank_name']) ? trim((string) $p['bank_name']) ?: null : null,
+                ];
+            }, $rawPayments),
+            fn ($p) => $p['amount'] > 0
+        ));
+
+        if (! empty($normalizedPayments)) {
+            $depositPaid = round(array_sum(array_column($normalizedPayments, 'amount')), 2);
+            $validated['payments'] = $normalizedPayments;
+        } else {
+            unset($validated['payments']);
+            $depositPaid = (float) ($validated['deposit_paid'] ?? $validated['deposit_required'] ?? 0);
+        }
 
         if ($requireDeposit) {
             $roomTypeModel = RoomType::find($validated['room_type_id']);
@@ -215,7 +240,7 @@ class ReservationController extends Controller
                 ])->withInput();
             }
 
-            if (empty($validated['payment_method'])) {
+            if (empty($normalizedPayments) && empty($validated['payment_method'])) {
                 return back()->withErrors([
                     'payment_method' => 'Please select a payment method for the collected deposit.',
                 ])->withInput();
@@ -225,7 +250,9 @@ class ReservationController extends Controller
         if ($depositPaid > 0) {
             $validated['deposit_paid'] = number_format($depositPaid, 2, '.', '');
             $validated['deposit_required'] = number_format($depositPaid, 2, '.', '');
-            $validated['payment_method'] = $validated['payment_method'] ?: PaymentMethodEnum::Cash->value;
+            if (empty($normalizedPayments)) {
+                $validated['payment_method'] = $validated['payment_method'] ?: PaymentMethodEnum::Cash->value;
+            }
         }
 
         $checkInNow = $request->boolean('check_in_now', false);
@@ -367,6 +394,18 @@ class ReservationController extends Controller
         $folioTotalCharges = $reservation->folio ? (float) $reservation->folio->totalCharges() : 0.0;
         $folioTotalPayments = $reservation->folio ? (float) $reservation->folio->totalPayments() : 0.0;
 
+        $todayLagos = Carbon::today('Africa/Lagos');
+        $departureDay = Carbon::parse($reservation->departure_date)->startOfDay();
+        $isOverdueCheckout = $reservation->status === ReservationStatusEnum::CheckedIn && $todayLagos->gt($departureDay);
+        $overdueDays = $isOverdueCheckout ? (int) $departureDay->diffInDays($todayLagos) : 0;
+        $checkOutTimeRaw = substr((string) ($reservation->hotel?->check_out_time ?: '12:00'), 0, 5);
+        try {
+            $checkOutTimeLabel = Carbon::createFromFormat('H:i', $checkOutTimeRaw)->format('g:i A');
+        } catch (\Throwable) {
+            $checkOutTimeLabel = '12:00 PM';
+        }
+        $checkoutDueLabel = $departureDay->format('M j, Y') . " at {$checkOutTimeLabel}";
+
         return Inertia::render('FrontDesk/Reservations/Show', [
             'reservation' => $reservation,
             'availableRooms' => $availableRooms,
@@ -391,6 +430,9 @@ class ReservationController extends Controller
                     || strtolower((string) auth()->user()->role) === 'hotel manager'
                 )
             ),
+            'isOverdueCheckout' => $isOverdueCheckout,
+            'overdueDays' => $overdueDays,
+            'checkoutDueLabel' => $checkoutDueLabel,
             'idTypes' => array_map(fn ($e) => [
                 'value' => $e->value,
                 'label' => match ($e->value) {
@@ -446,11 +488,13 @@ class ReservationController extends Controller
     {
         $validated = $request->validate([
             'allow_unpaid' => ['nullable', 'boolean'],
+            'allow_overdue' => ['nullable', 'boolean'],
             'override_reason' => ['nullable', 'string', 'max:255'],
         ]);
 
         $checkOutAction->execute($reservation, [
             'allow_unpaid' => (bool) ($validated['allow_unpaid'] ?? false),
+            'allow_overdue' => (bool) ($validated['allow_overdue'] ?? false),
             'override_reason' => $validated['override_reason'] ?? null,
         ]);
 

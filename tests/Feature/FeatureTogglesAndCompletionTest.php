@@ -396,3 +396,128 @@ it('updates room type base rate directly in naira without kobo conversion', func
     expect($ctx['roomType']->name)->toBe('Deluxe King Updated');
     expect((float) $ctx['roomType']->base_rate)->toBe(75000.0);
 });
+
+it('skips nightly room charge posting when stay nights are already billed or paid upfront', function () {
+    $ctx = setupCompletionFixtures();
+    $hotel = $ctx['hotel'];
+    $hotel->setFeature(HotelFeatureEnum::NightlyAutoPosting, true);
+
+    // Case 1: 3-night stay already billed upfront on the folio (e.g. paid ahead of time)
+    $arrival = Carbon::today('Africa/Lagos');
+    $ctx['reservation']->update([
+        'status' => \App\Enums\ReservationStatusEnum::CheckedIn->value,
+        'arrival_date' => $arrival->toDateString(),
+        'departure_date' => $arrival->copy()->addDays(3)->toDateString(),
+    ]);
+
+    app(\App\Actions\Billing\PostFolioChargeAction::class)->execute($ctx['folio'], [
+        'description' => 'Room Charge - Deluxe King (3 nights)',
+        'source_type' => \App\Enums\FolioItemSourceEnum::RoomCharge,
+        'source_reference_type' => Reservation::class,
+        'source_reference_id' => $ctx['reservation']->id,
+        'quantity' => 3,
+        'unit_price' => 50000,
+    ], applyTaxes: true);
+
+    $initialItemCount = $ctx['folio']->items()->count();
+
+    // Running nightly audit for Night 1, Night 2, and Night 3 must NOT double-charge
+    Artisan::call('hotel:post-nightly-charges', ['--date' => $arrival->toDateString()]);
+    Artisan::call('hotel:post-nightly-charges', ['--date' => $arrival->copy()->addDay()->toDateString()]);
+    Artisan::call('hotel:post-nightly-charges', ['--date' => $arrival->copy()->addDays(2)->toDateString()]);
+
+    expect($ctx['folio']->items()->count())->toBe($initialItemCount);
+
+    // Case 2: Folio with 0 upfront room charges (night-by-night billing) DOES get Night 1 posted once
+    $ctx['folio']->items()->delete();
+    Artisan::call('hotel:post-nightly-charges', ['--date' => $arrival->toDateString()]);
+    $afterNightOne = $ctx['folio']->items()->where('source_type', \App\Enums\FolioItemSourceEnum::RoomCharge->value)->count();
+    expect($afterNightOne)->toBe(1);
+
+    // Repeating for Night 1 remains idempotent
+    Artisan::call('hotel:post-nightly-charges', ['--date' => $arrival->toDateString()]);
+    expect($ctx['folio']->items()->where('source_type', \App\Enums\FolioItemSourceEnum::RoomCharge->value)->count())->toBe(1);
+});
+
+it('calculates cashier reconciliation expected totals accurately by enum method and scopes to each receptionist', function () {
+    $ctx = setupCompletionFixtures();
+    $hotel = $ctx['hotel'];
+    $hotel->setFeature(HotelFeatureEnum::CashierReconciliation, true);
+
+    $recepA = User::factory()->create(['role' => 'front desk', 'current_hotel_id' => $hotel->id, 'name' => 'Receptionist A']);
+    $recepB = User::factory()->create(['role' => 'front desk', 'current_hotel_id' => $hotel->id, 'name' => 'Receptionist B']);
+
+    $today = Carbon::today('Africa/Lagos')->toDateString();
+
+    // Receptionist A collects ₦20,000 Cash
+    \App\Models\Payment::create([
+        'hotel_id' => $hotel->id,
+        'folio_id' => $ctx['folio']->id,
+        'payment_number' => 'PMT-REC-A1',
+        'method' => \App\Enums\PaymentMethodEnum::Cash->value,
+        'amount' => 20000,
+        'received_by' => $recepA->id,
+        'received_at' => Carbon::today('Africa/Lagos')->setHour(10),
+    ]);
+
+    // Receptionist B collects ₦15,000 Bank Transfer + ₦10,000 POS Card on the same folio
+    \App\Models\Payment::create([
+        'hotel_id' => $hotel->id,
+        'folio_id' => $ctx['folio']->id,
+        'payment_number' => 'PMT-REC-B1',
+        'method' => \App\Enums\PaymentMethodEnum::BankTransfer->value,
+        'amount' => 15000,
+        'bank_name' => 'GTBank',
+        'reference' => 'TRF-12345',
+        'received_by' => $recepB->id,
+        'received_at' => Carbon::today('Africa/Lagos')->setHour(16),
+    ]);
+    \App\Models\Payment::create([
+        'hotel_id' => $hotel->id,
+        'folio_id' => $ctx['folio']->id,
+        'payment_number' => 'PMT-REC-B2',
+        'method' => \App\Enums\PaymentMethodEnum::CardTerminal->value,
+        'amount' => 10000,
+        'reference' => 'POS-99999',
+        'received_by' => $recepB->id,
+        'received_at' => Carbon::today('Africa/Lagos')->setHour(17),
+    ]);
+
+    // Receptionist B submits their shift reconciliation (must ONLY match Receptionist B's ₦25,000)
+    $this->actingAs($recepB)
+        ->post(route('billing.reconciliation.store'), [
+            'shift_date' => $today,
+            'cashier_id' => $recepA->id, // Non-manager cannot spoof another cashier
+            'actual_cash' => 0,
+            'actual_pos_card' => 10000,
+            'actual_transfer' => 15000,
+            'notes' => 'Evening shift closed cleanly',
+        ])
+        ->assertRedirect();
+
+    $recB = \App\Models\CashierReconciliation::where('cashier_id', $recepB->id)->latest('id')->first();
+    expect($recB)->not->toBeNull();
+    expect((float) $recB->expected_cash)->toBe(0.0);
+    expect((float) $recB->expected_pos_card)->toBe(10000.0);
+    expect((float) $recB->expected_transfer)->toBe(15000.0);
+    expect((float) $recB->variance)->toBe(0.0);
+
+    // Admin can reconcile for Receptionist A specifically and sees ₦20,000 expected cash
+    $this->actingAs($ctx['admin'])
+        ->post(route('billing.reconciliation.store'), [
+            'shift_date' => $today,
+            'cashier_id' => $recepA->id,
+            'actual_cash' => 20000,
+            'actual_pos_card' => 0,
+            'actual_transfer' => 0,
+            'notes' => 'Verified morning shift',
+        ])
+        ->assertRedirect();
+
+    $recA = \App\Models\CashierReconciliation::where('cashier_id', $recepA->id)->latest('id')->first();
+    expect($recA)->not->toBeNull();
+    expect((float) $recA->expected_cash)->toBe(20000.0);
+    expect((float) $recA->expected_pos_card)->toBe(0.0);
+    expect((float) $recA->expected_transfer)->toBe(0.0);
+    expect((float) $recA->variance)->toBe(0.0);
+});

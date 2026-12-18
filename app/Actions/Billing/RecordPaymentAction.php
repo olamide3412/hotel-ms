@@ -29,16 +29,24 @@ class RecordPaymentAction
             $hotelId = $folio->hotel_id;
             $month = Carbon::now()->format('Ym');
 
-            // Idempotency check: prevent duplicate submission within 30 seconds on network blips
-            $duplicate = Payment::where('hotel_id', $hotelId)
-                ->where('folio_id', $folio->id)
-                ->where('amount', $amount)
-                ->where('created_at', '>=', Carbon::now()->subSeconds(30))
-                ->when(! empty($data['reference']), fn ($q) => $q->where('reference', $data['reference']))
-                ->first();
+            $method = $data['method'] instanceof PaymentMethodEnum
+                ? $data['method']->value
+                : ($data['method'] ?? PaymentMethodEnum::Cash->value);
 
-            if ($duplicate) {
-                return $duplicate;
+            // Idempotency check: prevent duplicate submission within 30 seconds on network blips
+            // (scoped by method; bypassed only for explicit multi-row split payments on the same request)
+            if (empty($data['skip_duplicate_check'])) {
+                $duplicate = Payment::where('hotel_id', $hotelId)
+                    ->where('folio_id', $folio->id)
+                    ->where('method', $method)
+                    ->where('amount', $amount)
+                    ->where('created_at', '>=', Carbon::now()->subSeconds(30))
+                    ->when(! empty($data['reference']), fn ($q) => $q->where('reference', $data['reference']))
+                    ->first();
+
+                if ($duplicate) {
+                    return $duplicate;
+                }
             }
 
             // Sequential payment number
@@ -48,10 +56,6 @@ class RecordPaymentAction
                 ->count() + 1;
 
             $paymentNumber = sprintf("PMT-%s-%04d", $month, $count);
-
-            $method = $data['method'] instanceof PaymentMethodEnum
-                ? $data['method']->value
-                : ($data['method'] ?? PaymentMethodEnum::Cash->value);
 
             $payment = Payment::create([
                 'hotel_id' => $hotelId,
